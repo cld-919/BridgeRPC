@@ -1,0 +1,37 @@
+name: Linux build
+
+on:
+  push:
+    paths:
+      - 'CMakeLists.txt'
+      - 'examples/**'
+      - '.github/workflows/build.yml'
+  pull_request:
+    paths:
+      - 'CMakeLists.txt'
+      - 'examples/**'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        build_type: [Debug, Release]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+      - name: Build
+        run: cmake --build build --parallel 2
+      - name: Run bootstrap
+        run: ./build/bin/bridgerpc_bootstrap
