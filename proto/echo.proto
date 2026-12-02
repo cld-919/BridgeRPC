@@ -1,0 +1,18 @@
+syntax = "proto3";
+
+package bridgerpc.example;
+
+// Enable the Service/Stub interfaces used by the framework's learning design.
+option cc_generic_services = true;
+
+message EchoRequest {
+  bytes payload = 1;
+}
+
+message EchoResponse {
+  bytes payload = 1;
+}
+
+service EchoService {
+  rpc Echo(EchoRequest) returns (EchoResponse);
+}

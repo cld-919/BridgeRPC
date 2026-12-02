@@ -4,12 +4,16 @@ on:
   push:
     paths:
       - 'CMakeLists.txt'
+      - 'proto/**'
       - 'examples/**'
+      - 'tests/**'
       - '.github/workflows/build.yml'
   pull_request:
     paths:
       - 'CMakeLists.txt'
+      - 'proto/**'
       - 'examples/**'
+      - 'tests/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
 
@@ -29,9 +33,22 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Install Protobuf dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y protobuf-compiler libprotobuf-dev
+      - name: Show Protobuf toolchain
+        run: |
+          protoc --version
+          dpkg-query -W protobuf-compiler libprotobuf-dev
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
       - name: Build
         run: cmake --build build --parallel 2
       - name: Run bootstrap
         run: ./build/bin/bridgerpc_bootstrap
+      - name: Run Protobuf example
+        run: ./build/bin/protobuf_roundtrip
+      - name: Run schema contract tests
+        working-directory: build
+        run: ctest --output-on-failure

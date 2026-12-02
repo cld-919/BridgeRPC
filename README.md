@@ -4,41 +4,59 @@
 
 ## 当前进度
 
-目前处于第 1 阶段：已建立 CMake 工程、最小可运行程序和 Linux 构建工作流。
-RPC 调用、Protobuf 协议、muduo 通信及 ZooKeeper 注册发现将在后续阶段逐步实现。
+工程骨架已完成。本次接入 Protobuf Echo 请求响应、服务定义、C++ 代码自动生成，
+并新增序列化示例与消息契约测试。Linux CI 同时验证 Debug 和 Release。
+RPC 网络调用、muduo 通信及 ZooKeeper 注册发现将在后续阶段逐步实现。
+
 验证结果以 [Actions 运行记录](https://github.com/cld-919/BridgeRPC/actions) 和 [每日总结](docs/daily/) 为准。
 
 ## 构建与运行
 
-当前阶段仅依赖支持 C++17 的编译器和 CMake 3.16 及以上版本。
+依赖：支持 C++17 的编译器、CMake 3.16 及以上版本、匹配的 Protobuf 编译器和 C++ 开发库。
+Ubuntu / Debian 环境所需的 Protobuf 软件包为 `protobuf-compiler`、`libprotobuf-dev`；
+Linux CI 会自动安装它们。用户环境按需自行准备。
+
 以下命令在 Linux 或 WSL 终端中运行：
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
 cmake --build build --parallel 2
 ./build/bin/bridgerpc_bootstrap
+./build/bin/protobuf_roundtrip
+cmake -E chdir build ctest --output-on-failure
 ```
 
-预期输出：
+Protobuf 示例预期包含：
 
 ```text
-BridgeRPC 0.1.0
-Build scaffold is ready. RPC modules are planned next.
+Service: bridgerpc.example.EchoService
+Method: Echo
+Request payload: hello BridgeRPC
+Response payload: hello BridgeRPC
 ```
 
-构建产物保存在 `build/`，不写入源码目录。编译命令数据库位于
-`build/compile_commands.json`，后续可供 VSCode 的 C++ 工具读取。
+构建产物保存在 `build/`，生成的 Protobuf C++ 文件位于 `build/proto/`。
+编译命令数据库位于 `build/compile_commands.json`，可供 VSCode 的 C++ 工具读取。
+使用 `-DBUILD_TESTING=OFF` 可关闭测试目标。
 
 ## 目录
 
 ```text
 .
 ├── CMakeLists.txt
+├── proto/
+│   ├── CMakeLists.txt
+│   └── echo.proto
 ├── examples/
 │   ├── CMakeLists.txt
-│   └── bootstrap/main.cc
+│   ├── bootstrap/main.cc
+│   └── protobuf/roundtrip.cc
+├── tests/
+│   ├── CMakeLists.txt
+│   └── protobuf_contract_test.cc
 ├── docs/
 │   ├── architecture.md
+│   ├── protobuf.md
 │   ├── roadmap.md
 │   └── daily/
 └── .github/workflows/build.yml
@@ -47,6 +65,7 @@ Build scaffold is ready. RPC modules are planned next.
 ## 开发计划
 
 - [架构与模块规划](docs/architecture.md)
+- [Protobuf 接口与构建说明](docs/protobuf.md)
 - [十阶段开发清单](docs/roadmap.md)
 - [每日上传总结](docs/daily/)
 
