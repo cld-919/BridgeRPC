@@ -3,7 +3,10 @@ if(NOT Protobuf_PROTOC_EXECUTABLE)
     message(FATAL_ERROR "protoc was not found. Install protobuf-compiler.")
 endif()
 
-protobuf_generate_cpp(BRIDGERPC_PROTO_SOURCES BRIDGERPC_PROTO_HEADERS echo.proto)
+protobuf_generate_cpp(
+    BRIDGERPC_PROTO_SOURCES BRIDGERPC_PROTO_HEADERS
+    echo.proto rpc_envelope.proto
+)
 
 add_library(bridgerpc_proto STATIC
     ${BRIDGERPC_PROTO_SOURCES}

@@ -11,13 +11,12 @@
 载荷采用 `bytes` 以保存任意二进制内容，包括嵌入的 NUL 字节。
 字段编号是通信约定的一部分，后续新增字段应使用新的编号，避免改变已有字段的含义。
 
-当前示例在同一个进程中演示请求、响应的序列化与反序列化，以及服务和方法描述信息。
-网络收发和 RPC 方法分发将在后续阶段接入。
+序列化示例演示 Echo 请求、响应和方法描述信息。TCP 示例用 `proto/rpc_envelope.proto` 定义的 `RpcRequest` 和 `RpcResponse` 携带序列化后的业务消息，数据布局见 [网络与分帧说明](network.md)。
 
 ## C++ 代码生成
 
 CMake 通过 `FindProtobuf` 找到 `protoc`、头文件与运行库，
-在 `proto/` 的构建目录中生成 `echo.pb.h` 和 `echo.pb.cc`，
+在 `proto/` 的构建目录中生成 `echo.pb.h/.cc` 和 `rpc_envelope.pb.h/.cc`，
 再编译为 `bridgerpc_proto` 静态库。示例与测试链接该目标并继承其头文件搜索路径和依赖。
 
 生成文件保存在 `build/proto/`，仓库仅维护 `.proto` 源文件和构建规则。

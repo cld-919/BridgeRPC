@@ -5,6 +5,9 @@ on:
     paths:
       - 'CMakeLists.txt'
       - 'proto/**'
+      - 'cmake/**'
+      - 'include/**'
+      - 'src/**'
       - 'examples/**'
       - 'tests/**'
       - '.github/workflows/build.yml'
@@ -12,6 +15,9 @@ on:
     paths:
       - 'CMakeLists.txt'
       - 'proto/**'
+      - 'cmake/**'
+      - 'include/**'
+      - 'src/**'
       - 'examples/**'
       - 'tests/**'
       - '.github/workflows/build.yml'
@@ -23,7 +29,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -33,22 +39,42 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Install Protobuf dependencies
+      - name: Check out muduo v2.0.2
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: chenshuo/muduo
+          ref: b55b0ac6a10d4ded1301c3172e779ec46ada2ab3
+          path: build/deps/muduo-src
+          persist-credentials: false
+      - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y protobuf-compiler libprotobuf-dev
-      - name: Show Protobuf toolchain
+          sudo apt-get install --no-install-recommends -y protobuf-compiler libprotobuf-dev libboost-dev
+      - name: Show toolchain and muduo revision
         run: |
           protoc --version
-          dpkg-query -W protobuf-compiler libprotobuf-dev
+          dpkg-query -W protobuf-compiler libprotobuf-dev libboost-dev
+          cmake --version
+          git -C build/deps/muduo-src rev-parse HEAD
+      - name: Build muduo network library
+        run: |
+          cmake -S build/deps/muduo-src -B build/deps/muduo-build \
+            -DCMAKE_BUILD_TYPE=Release -DMUDUO_BUILD_EXAMPLES=OFF \
+            -DCMAKE_DISABLE_FIND_PACKAGE_Protobuf=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5
+          cmake --build build/deps/muduo-build --target muduo_net --parallel 2
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
+            -DBRIDGERPC_ENABLE_MUDUO=ON \
+            -DMuduo_INCLUDE_DIR="$PWD/build/deps/muduo-src" \
+            -DMuduo_NET_LIBRARY="$PWD/build/deps/muduo-build/lib/libmuduo_net.a" \
+            -DMuduo_BASE_LIBRARY="$PWD/build/deps/muduo-build/lib/libmuduo_base.a"
       - name: Build
         run: cmake --build build --parallel 2
       - name: Run bootstrap
         run: ./build/bin/bridgerpc_bootstrap
       - name: Run Protobuf example
         run: ./build/bin/protobuf_roundtrip
-      - name: Run schema contract tests
+      - name: Run protocol and TCP loopback tests
         working-directory: build
-        run: ctest --output-on-failure
+        run: ctest --output-on-failure --verbose

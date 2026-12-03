@@ -6,7 +6,14 @@ target_compile_definitions(
 add_executable(protobuf_roundtrip protobuf/roundtrip.cc)
 target_link_libraries(protobuf_roundtrip PRIVATE bridgerpc_proto)
 
-foreach(example_target IN ITEMS bridgerpc_bootstrap protobuf_roundtrip)
+set(bridgerpc_examples bridgerpc_bootstrap protobuf_roundtrip)
+if(BRIDGERPC_ENABLE_MUDUO)
+    add_executable(muduo_loopback muduo/loopback.cc)
+    target_link_libraries(muduo_loopback PRIVATE bridgerpc_protocol bridgerpc_proto Muduo::Net)
+    list(APPEND bridgerpc_examples muduo_loopback)
+endif()
+
+foreach(example_target IN LISTS bridgerpc_examples)
     set_target_properties(
         ${example_target}
         PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
@@ -24,4 +31,8 @@ if(BUILD_TESTING)
         protobuf_roundtrip_example
         PROPERTIES PASS_REGULAR_EXPRESSION "Response payload: hello BridgeRPC"
     )
+    if(BRIDGERPC_ENABLE_MUDUO)
+        add_test(NAME muduo_loopback COMMAND muduo_loopback)
+        set_tests_properties(muduo_loopback PROPERTIES TIMEOUT 10)
+    endif()
 endif()
