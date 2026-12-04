@@ -44,14 +44,15 @@ cmake -E chdir build ctest --output-on-failure
 ```
 
 若已自行安装 muduo，可用 `-DCMAKE_PREFIX_PATH=/path/to/muduo` 指向安装目录。
-默认构建仅启用 Protobuf 和分帧相关目标。上游 muduo 使用较早的 CMake 最低版本，以上命令为其设置与 CMake 4 兼容的策略基线。[CMake 兼容性说明](https://cmake.org/cmake/help/latest/variable/CMAKE_POLICY_VERSION_MINIMUM.html)
+默认构建包含 Protobuf、分帧和可独立运行的 RpcProvider 测试。上游 muduo 使用较早的 CMake 最低版本，以上命令为其设置与 CMake 4 兼容的策略基线。[CMake 兼容性说明](https://cmake.org/cmake/help/latest/variable/CMAKE_POLICY_VERSION_MINIMUM.html)
 
-示例在同一进程内创建 `TcpServer` 和 `TcpClient`，在回环地址上走真实 TCP 收发。
-客户端一次发送两条请求帧，验证两条响应的顺序、载荷和内嵌 NUL 字节。
-成功时输出 `TCP Echo passed: 2 responses on one connection, including binary data.`。
+示例在同一进程内创建 `MuduoRpcServer` 和 muduo `TcpClient`，用 TCP 回环连接收发。
+服务端将两条请求交给 RpcProvider，由它找到已注册的 Echo 服务并调用方法。
+客户端验证两条响应的顺序、载荷和内嵌 NUL 字节。
+成功时输出 `TCP Echo passed: 2 responses dispatched through RpcProvider on one connection, including binary data.`。
 默认端口被占用时，可运行 `./build/bin/muduo_loopback 39304`。程序用五秒定时器限制示例的等待时间。
 
-回环示例固定处理 Echo。通用 RPC 方法分发、结构化错误、调用超时和 ZooKeeper 服务发现留待后续阶段。
+当前示例注册了 Echo 服务。无效帧、无法解析的请求或分发失败会使服务端关闭连接。结构化错误、调用超时和 ZooKeeper 服务发现将在后续阶段接入。[RpcProvider 说明](provider.md)
 
 ## 依赖来源
 

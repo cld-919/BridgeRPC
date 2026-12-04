@@ -3,19 +3,21 @@
 #include <cstdint>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 #include <muduo/net/Buffer.h>
 #include <muduo/net/EventLoop.h>
 #include <muduo/net/InetAddress.h>
 #include <muduo/net/TcpClient.h>
 #include <muduo/net/TcpConnection.h>
-#include <muduo/net/TcpServer.h>
 
 #include "bridgerpc/protocol/frame_codec.h"
+#include "bridgerpc/server/muduo_rpc_server.h"
 #include "echo.pb.h"
 #include "rpc_envelope.pb.h"
 
@@ -85,50 +87,15 @@ std::optional<std::string> BuildRequests()
     return bytes;
 }
 
-std::optional<std::string> BuildResponse(std::string_view input)
-{
-    RpcRequest envelope;
-    EchoRequest request;
-    if (!envelope.ParseFromArray(input.data(), static_cast<int>(input.size())) ||
-        envelope.service_name() != kServiceName || envelope.method_name() != kMethodName ||
-        !request.ParseFromString(envelope.payload())) {
-        return std::nullopt;
+class EchoServiceImpl final : public bridgerpc::example::EchoService {
+public:
+    void Echo(google::protobuf::RpcController*, const EchoRequest* request,
+              EchoResponse* response, google::protobuf::Closure* done) override
+    {
+        response->set_payload(request->payload());
+        done->Run();
     }
-
-    EchoResponse response;
-    response.set_payload(request.payload());
-    RpcResponse reply;
-    std::string body;
-    if (!response.SerializeToString(reply.mutable_payload()) ||
-        !reply.SerializeToString(&body)) {
-        return std::nullopt;
-    }
-    return EncodeFrame(FrameType::kResponse, body);
-}
-
-void OnServerMessage(const TcpConnectionPtr& conn, Buffer* input, muduo::Timestamp)
-{
-    while (input->readableBytes() != 0) {
-        const auto request = DecodeFrame({input->peek(), input->readableBytes()});
-        if (request.status == DecodeStatus::kNeedMoreData) {
-            return;
-        }
-        if (request.status != DecodeStatus::kFrameReady || request.type != FrameType::kRequest) {
-            std::cerr << "Server received an invalid request frame.\n";
-            conn->forceClose();
-            return;
-        }
-
-        const auto response = BuildResponse(request.payload);
-        if (!response) {
-            std::cerr << "Server could not answer the Echo request.\n";
-            conn->forceClose();
-            return;
-        }
-        input->retrieve(request.bytes_consumed);
-        conn->send(response->data(), static_cast<int>(response->size()));
-    }
-}
+};
 
 } // namespace
 
@@ -155,12 +122,17 @@ int main(int argc, char* argv[])
         failed = true;
     };
 
+    bridgerpc::RpcProvider provider;
+    if (!provider.RegisterService(std::make_unique<EchoServiceImpl>())) {
+        std::cerr << "Could not register the Echo service.\n";
+        return 1;
+    }
+
     muduo::net::EventLoop loop;
     const muduo::net::InetAddress address(*port, true);
-    muduo::net::TcpServer server(&loop, address, "BridgeRPC server");
+    bridgerpc::MuduoRpcServer server(loop, address, std::move(provider));
     muduo::net::TcpClient client(&loop, address, "BridgeRPC client");
 
-    server.setMessageCallback(OnServerMessage);
     client.setConnectionCallback([&](const TcpConnectionPtr& conn) {
         if (conn->connected()) {
             conn->send(requests->data(), static_cast<int>(requests->size()));
@@ -211,7 +183,7 @@ int main(int argc, char* argv[])
         }
     });
 
-    server.start();
+    server.Start();
     client.connect();
     loop.loop();
     loop.cancel(timeout);
@@ -219,5 +191,5 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    std::cout << "TCP Echo passed: " << matched << " responses on one connection, including binary data.\n";
+    std::cout << "TCP Echo passed: " << matched << " responses dispatched through RpcProvider on one connection, including binary data.\n";
 }

@@ -4,8 +4,8 @@
 
 ## 当前进度
 
-已完成工程骨架、Protobuf Echo 消息和 TCP 分帧。muduo 示例在一条回环连接上发送两条 Echo 请求，验证响应顺序和二进制载荷。Linux CI 验证 Debug 和 Release。
-服务注册与方法分发、通用 RPC 客户端和 ZooKeeper 注册发现将在后续阶段接入。
+已实现 TCP 分帧和 RpcProvider。服务端根据请求中的 Protobuf 服务全名与方法名分发调用。muduo 回环示例把两条 Echo 请求交给已注册的服务，验证响应顺序和二进制载荷。Linux CI 验证 Debug 和 Release。
+下一阶段接入固定地址的同步 RpcChannel 和 RpcController，随后接入 ZooKeeper 注册发现。
 
 验证结果以 [Actions 运行记录](https://github.com/cld-919/BridgeRPC/actions) 和 [每日总结](docs/daily/) 为准。
 
@@ -42,7 +42,7 @@ Response payload: hello BridgeRPC
 
 在 Linux 或 WSL 中准备 muduo 后，用 `-DBRIDGERPC_ENABLE_MUDUO=ON` 构建 `muduo_loopback`。
 示例监听本机 `127.0.0.1:39303`，两次 Echo 完成后自动退出。第一个参数可指定其他端口。
-构建步骤、帧格式和验证方法详见 [网络与分帧说明](docs/network.md)。
+构建步骤、帧格式和验证方法见 [网络与分帧说明](docs/network.md)。服务注册和调用过程见 [RpcProvider 说明](docs/provider.md)。
 
 ## 目录
 
@@ -53,8 +53,12 @@ Response payload: hello BridgeRPC
 │   ├── CMakeLists.txt
 │   ├── echo.proto
 │   └── rpc_envelope.proto
-├── include/bridgerpc/protocol/frame_codec.h
-├── src/protocol/frame_codec.cc
+├── include/bridgerpc/
+│   ├── protocol/frame_codec.h
+│   └── server/                 # RpcProvider 与 muduo 适配器接口
+├── src/
+│   ├── protocol/frame_codec.cc
+│   └── server/                 # 注册、分发与 TCP 收发
 ├── cmake/FindMuduo.cmake
 ├── examples/
 │   ├── CMakeLists.txt
@@ -64,11 +68,13 @@ Response payload: hello BridgeRPC
 ├── tests/
 │   ├── CMakeLists.txt
 │   ├── protobuf_contract_test.cc
-│   └── frame_codec_test.cc
+│   ├── frame_codec_test.cc
+│   └── rpc_provider_test.cc
 ├── docs/
 │   ├── architecture.md
 │   ├── protobuf.md
 │   ├── network.md
+│   ├── provider.md
 │   ├── roadmap.md
 │   └── daily/
 └── .github/workflows/build.yml
@@ -79,6 +85,7 @@ Response payload: hello BridgeRPC
 - [架构与模块规划](docs/architecture.md)
 - [Protobuf 接口与构建说明](docs/protobuf.md)
 - [TCP 帧格式与 muduo 回环示例](docs/network.md)
+- [RpcProvider 服务注册与方法分发](docs/provider.md)
 - [十阶段开发清单](docs/roadmap.md)
 - [每日上传总结](docs/daily/)
 

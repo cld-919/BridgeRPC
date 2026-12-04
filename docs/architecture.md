@@ -1,6 +1,6 @@
 # BridgeRPC 架构规划
 
-当前已实现工程骨架、Protobuf 消息、TCP 分帧和 muduo 回环示例。回环示例固定处理 Echo，通用的服务注册、方法分发、客户端、注册发现和调用超时仍在规划中。已实现的网络部分见 [网络与分帧说明](network.md)。
+当前已实现 Protobuf 消息、TCP 分帧、RpcProvider 和 muduo 服务端。回环示例通过注册的 Echo 服务跑通分发。通用客户端、ZooKeeper 注册发现和调用超时在后续阶段接入。[网络与分帧说明](network.md) · [RpcProvider 说明](provider.md)
 
 ## 计划中的调用链
 
@@ -29,7 +29,8 @@ sequenceDiagram
 | --- | --- |
 | Application / Config | 初始化配置，管理启动参数及服务地址 |
 | Protocol / Codec | 定义请求响应格式，处理半帧、多帧和长度校验 |
-| RpcProvider | 注册业务服务，将网络请求分发至具体方法 |
+| RpcProvider | 按服务全名注册，通过 Protobuf 描述符定位并调用业务方法 |
+| MuduoRpcServer | 解码请求信封，将它交给 RpcProvider，再发送响应帧 |
 | RpcChannel | 封装服务寻址、请求发送和响应解析 |
 | RpcController | 记录调用错误及超时状态 |
 | ZooKeeper Client | 服务注册、服务发现和会话状态处理 |

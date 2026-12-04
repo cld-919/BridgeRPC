@@ -9,7 +9,7 @@ target_link_libraries(protobuf_roundtrip PRIVATE bridgerpc_proto)
 set(bridgerpc_examples bridgerpc_bootstrap protobuf_roundtrip)
 if(BRIDGERPC_ENABLE_MUDUO)
     add_executable(muduo_loopback muduo/loopback.cc)
-    target_link_libraries(muduo_loopback PRIVATE bridgerpc_protocol bridgerpc_proto Muduo::Net)
+    target_link_libraries(muduo_loopback PRIVATE bridgerpc_protocol bridgerpc_muduo)
     list(APPEND bridgerpc_examples muduo_loopback)
 endif()
 
