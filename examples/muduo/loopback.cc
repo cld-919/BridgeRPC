@@ -1,13 +1,9 @@
 #include <array>
-#include <charconv>
-#include <cstdint>
 #include <iostream>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <utility>
 
 #include <muduo/net/Buffer.h>
@@ -18,7 +14,7 @@
 
 #include "bridgerpc/protocol/frame_codec.h"
 #include "bridgerpc/server/muduo_rpc_server.h"
-#include "echo.pb.h"
+#include "echo/echo_demo.h"
 #include "rpc_envelope.pb.h"
 
 namespace {
@@ -34,33 +30,12 @@ using bridgerpc::protocol::RpcResponse;
 using muduo::net::Buffer;
 using muduo::net::TcpConnectionPtr;
 
-constexpr std::uint16_t kDefaultPort = 39303;
 constexpr char kServiceName[] = "bridgerpc.example.EchoService";
 constexpr char kMethodName[] = "Echo";
 constexpr std::array<std::string_view, 2> kPayloads{
     "hello BridgeRPC",
     std::string_view{"A\0B", 3},
 };
-
-std::optional<std::uint16_t> ReadPort(int argc, char* argv[])
-{
-    if (argc == 1) {
-        return kDefaultPort;
-    }
-    if (argc != 2) {
-        return std::nullopt;
-    }
-
-    const std::string_view argument(argv[1]);
-    unsigned int port = 0;
-    const auto* end = argument.data() + argument.size();
-    const auto parsed = std::from_chars(argument.data(), end, port);
-    if (parsed.ec != std::errc{} || parsed.ptr != end ||
-        port == 0 || port > std::numeric_limits<std::uint16_t>::max()) {
-        return std::nullopt;
-    }
-    return static_cast<std::uint16_t>(port);
-}
 
 std::optional<std::string> BuildRequests()
 {
@@ -87,21 +62,11 @@ std::optional<std::string> BuildRequests()
     return bytes;
 }
 
-class EchoServiceImpl final : public bridgerpc::example::EchoService {
-public:
-    void Echo(google::protobuf::RpcController*, const EchoRequest* request,
-              EchoResponse* response, google::protobuf::Closure* done) override
-    {
-        response->set_payload(request->payload());
-        done->Run();
-    }
-};
-
 } // namespace
 
 int main(int argc, char* argv[])
 {
-    const auto port = ReadPort(argc, argv);
+    const auto port = bridgerpc::example::ReadEchoListenPort(argc, argv);
     if (!port) {
         std::cerr << "Usage: muduo_loopback [port from 1 to 65535]\n";
         return 2;
@@ -123,7 +88,7 @@ int main(int argc, char* argv[])
     };
 
     bridgerpc::RpcProvider provider;
-    if (!provider.RegisterService(std::make_unique<EchoServiceImpl>())) {
+    if (!provider.RegisterService(std::make_unique<bridgerpc::example::EchoServiceImpl>())) {
         std::cerr << "Could not register the Echo service.\n";
         return 1;
     }

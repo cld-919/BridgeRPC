@@ -4,8 +4,8 @@
 
 ## 当前进度
 
-已实现 TCP 分帧和 RpcProvider。服务端根据请求中的 Protobuf 服务全名与方法名分发调用。muduo 回环示例把两条 Echo 请求交给已注册的服务，验证响应顺序和二进制载荷。Linux CI 验证 Debug 和 Release。
-下一阶段接入固定地址的同步 RpcChannel 和 RpcController，随后接入 ZooKeeper 注册发现。
+已实现 TCP 分帧、RpcProvider 和固定地址的同步 RpcChannel。Protobuf Stub 可以调用独立运行的 Echo 服务，调用方通过 RpcController 读取失败状态。Linux CI 验证 Debug 和 Release。
+下一阶段完善分帧和断连边界，并让服务端返回可区分的错误。
 
 验证结果以 [Actions 运行记录](https://github.com/cld-919/BridgeRPC/actions) 和 [每日总结](docs/daily/) 为准。
 
@@ -38,7 +38,21 @@ Response payload: hello BridgeRPC
 编译命令数据库位于 `build/compile_commands.json`，可供 VSCode 的 C++ 工具读取。
 使用 `-DBUILD_TESTING=OFF` 可关闭测试目标。
 
-### muduo TCP 示例
+### 同步 Echo 调用
+
+开启 `-DBRIDGERPC_ENABLE_MUDUO=ON` 后，分别在两个终端运行以下命令。
+
+```bash
+./build/bin/rpc_echo_server 39303
+```
+
+```bash
+./build/bin/rpc_echo_client 127.0.0.1 39303 'hello BridgeRPC'
+```
+
+客户端成功时打印 `Echo response: hello BridgeRPC`。完整构建步骤和错误状态的用法见 [同步客户端说明](docs/client.md)。
+
+### muduo TCP 回环示例
 
 在 Linux 或 WSL 中准备 muduo 后，用 `-DBRIDGERPC_ENABLE_MUDUO=ON` 构建 `muduo_loopback`。
 示例监听本机 `127.0.0.1:39303`，两次 Echo 完成后自动退出。第一个参数可指定其他端口。
@@ -54,27 +68,34 @@ Response payload: hello BridgeRPC
 │   ├── echo.proto
 │   └── rpc_envelope.proto
 ├── include/bridgerpc/
+│   ├── client/rpc_channel.h
 │   ├── protocol/frame_codec.h
+│   ├── rpc_controller.h
 │   └── server/                 # RpcProvider 与 muduo 适配器接口
 ├── src/
+│   ├── client/rpc_channel.cc
 │   ├── protocol/frame_codec.cc
+│   ├── rpc_controller.cc
 │   └── server/                 # 注册、分发与 TCP 收发
 ├── cmake/FindMuduo.cmake
 ├── examples/
 │   ├── CMakeLists.txt
 │   ├── bootstrap/main.cc
+│   ├── echo/                   # 独立的 Echo 客户端与服务端
 │   ├── protobuf/roundtrip.cc
 │   └── muduo/loopback.cc
 ├── tests/
 │   ├── CMakeLists.txt
 │   ├── protobuf_contract_test.cc
 │   ├── frame_codec_test.cc
-│   └── rpc_provider_test.cc
+│   ├── rpc_provider_test.cc
+│   └── rpc_channel_test.cc
 ├── docs/
 │   ├── architecture.md
 │   ├── protobuf.md
 │   ├── network.md
 │   ├── provider.md
+│   ├── client.md
 │   ├── roadmap.md
 │   └── daily/
 └── .github/workflows/build.yml
@@ -86,6 +107,7 @@ Response payload: hello BridgeRPC
 - [Protobuf 接口与构建说明](docs/protobuf.md)
 - [TCP 帧格式与 muduo 回环示例](docs/network.md)
 - [RpcProvider 服务注册与方法分发](docs/provider.md)
+- [RpcChannel 同步客户端与失败状态](docs/client.md)
 - [十阶段开发清单](docs/roadmap.md)
 - [每日上传总结](docs/daily/)
 

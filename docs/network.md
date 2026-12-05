@@ -54,6 +54,8 @@ cmake -E chdir build ctest --output-on-failure
 
 当前示例注册了 Echo 服务。无效帧、无法解析的请求或分发失败会使服务端关闭连接。结构化错误、调用超时和 ZooKeeper 服务发现将在后续阶段接入。[RpcProvider 说明](provider.md)
 
+也可在两个终端分别启动服务端和客户端，通过生成的 Echo Stub 发起同步调用。[独立 Echo 示例](client.md)
+
 ## 依赖来源
 
 muduo 由陈硕（Shuo Chen）开发，使用其上游 BSD 风格许可。[muduo v2.0.2](https://github.com/chenshuo/muduo/tree/b55b0ac6a10d4ded1301c3172e779ec46ada2ab3) · [上游许可](https://github.com/chenshuo/muduo/blob/b55b0ac6a10d4ded1301c3172e779ec46ada2ab3/License)

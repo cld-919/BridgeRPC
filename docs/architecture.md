@@ -1,8 +1,10 @@
 # BridgeRPC 架构规划
 
-当前已实现 Protobuf 消息、TCP 分帧、RpcProvider 和 muduo 服务端。回环示例通过注册的 Echo 服务跑通分发。通用客户端、ZooKeeper 注册发现和调用超时在后续阶段接入。[网络与分帧说明](network.md) · [RpcProvider 说明](provider.md)
+当前已实现 Protobuf 消息、TCP 分帧、RpcProvider 和固定 IPv4 地址的同步客户端。独立进程中的 Protobuf Stub 可以通过 muduo 服务端调用注册的方法。ZooKeeper 注册发现和调用超时将在后续阶段接入。[RpcProvider 说明](provider.md) · [同步客户端说明](client.md)
 
-## 计划中的调用链
+## 调用链
+
+客户端当前使用构造时指定的 IPv4 地址和端口。图中的 ZooKeeper 寻址是后续接入点。
 
 ```mermaid
 sequenceDiagram
@@ -14,8 +16,10 @@ sequenceDiagram
     participant Service as 业务 Service
     App->>Stub: 发起方法调用
     Stub->>Channel: CallMethod
-    Channel->>ZK: 查询服务实例地址
-    ZK-->>Channel: 返回地址
+    opt 配置服务发现后
+        Channel->>ZK: 查询服务实例地址
+        ZK-->>Channel: 返回地址
+    end
     Channel->>Provider: 发送分帧请求
     Provider->>Service: 按服务和方法分发
     Service-->>Provider: 填充响应
@@ -31,8 +35,8 @@ sequenceDiagram
 | Protocol / Codec | 定义请求响应格式，处理半帧、多帧和长度校验 |
 | RpcProvider | 按服务全名注册，通过 Protobuf 描述符定位并调用业务方法 |
 | MuduoRpcServer | 解码请求信封，将它交给 RpcProvider，再发送响应帧 |
-| RpcChannel | 封装服务寻址、请求发送和响应解析 |
-| RpcController | 记录调用错误及超时状态 |
+| RpcChannel | 连接固定地址，发送请求帧并读取一条完整响应 |
+| RpcController | 记录本次调用的失败状态和错误文本 |
 | ZooKeeper Client | 服务注册、服务发现和会话状态处理 |
 | Logger | 记录运行事件和诊断信息 |
 

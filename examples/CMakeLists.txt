@@ -7,10 +7,20 @@ add_executable(protobuf_roundtrip protobuf/roundtrip.cc)
 target_link_libraries(protobuf_roundtrip PRIVATE bridgerpc_proto)
 
 set(bridgerpc_examples bridgerpc_bootstrap protobuf_roundtrip)
+if(TARGET bridgerpc_client)
+    add_executable(rpc_echo_client echo/client.cc)
+    target_link_libraries(rpc_echo_client PRIVATE bridgerpc_client)
+    list(APPEND bridgerpc_examples rpc_echo_client)
+endif()
+
 if(BRIDGERPC_ENABLE_MUDUO)
     add_executable(muduo_loopback muduo/loopback.cc)
     target_link_libraries(muduo_loopback PRIVATE bridgerpc_protocol bridgerpc_muduo)
-    list(APPEND bridgerpc_examples muduo_loopback)
+    target_include_directories(muduo_loopback PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+
+    add_executable(rpc_echo_server echo/server.cc)
+    target_link_libraries(rpc_echo_server PRIVATE bridgerpc_muduo)
+    list(APPEND bridgerpc_examples muduo_loopback rpc_echo_server)
 endif()
 
 foreach(example_target IN LISTS bridgerpc_examples)

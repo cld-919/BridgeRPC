@@ -5,6 +5,7 @@
 #include <google/protobuf/descriptor.h>
 #include <google/protobuf/message.h>
 
+#include "bridgerpc/rpc_controller.h"
 #include "rpc_envelope.pb.h"
 
 namespace bridgerpc {
@@ -17,46 +18,6 @@ public:
 
 private:
     bool complete_ = false;
-};
-
-class ServerController final : public google::protobuf::RpcController {
-public:
-    void Reset() override
-    {
-        failed_ = false;
-        error_.clear();
-    }
-
-    bool Failed() const override { return failed_; }
-    std::string ErrorText() const override { return error_; }
-
-    // This server does not receive cancellation while a handler runs inline.
-    void StartCancel() override {}
-    bool IsCanceled() const override { return false; }
-
-    void SetFailed(const std::string& reason) override
-    {
-        failed_ = true;
-        error_ = reason;
-    }
-
-    void NotifyOnCancel(google::protobuf::Closure* callback) override
-    {
-        on_completion_ = callback;
-    }
-
-    void Finish()
-    {
-        if (auto* callback = std::exchange(on_completion_, nullptr)) {
-            // Protobuf also runs a cancellation observer on normal completion.
-            callback->Run();
-        }
-    }
-
-private:
-    bool failed_ = false;
-    std::string error_;
-    google::protobuf::Closure* on_completion_ = nullptr;
 };
 
 } // namespace
@@ -93,7 +54,7 @@ DispatchResult RpcProvider::Dispatch(const protocol::RpcRequest& request)
     std::unique_ptr<google::protobuf::Message> output(service.GetResponsePrototype(method).New());
 
     InlineCompletion done;
-    ServerController controller;
+    RpcController controller;
     bool threw = false;
     try {
         service.CallMethod(method, &controller, input.get(), output.get(), &done);
