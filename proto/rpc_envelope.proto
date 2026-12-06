@@ -11,3 +11,18 @@ message RpcRequest {
 message RpcResponse {
   bytes payload = 1;
 }
+
+enum RpcErrorCode {
+  RPC_ERROR_CODE_UNSPECIFIED = 0;
+  RPC_ERROR_CODE_INVALID_ENVELOPE = 1;
+  RPC_ERROR_CODE_UNKNOWN_SERVICE = 2;
+  RPC_ERROR_CODE_UNKNOWN_METHOD = 3;
+  RPC_ERROR_CODE_INVALID_PAYLOAD = 4;
+  RPC_ERROR_CODE_SERVICE_FAILED = 5;
+  RPC_ERROR_CODE_INTERNAL = 6;
+  RPC_ERROR_CODE_RESPONSE_TOO_LARGE = 7;
+}
+
+message RpcError {
+  RpcErrorCode code = 1;
+}

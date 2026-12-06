@@ -4,8 +4,8 @@
 
 ## 当前进度
 
-已实现 TCP 分帧、RpcProvider 和固定地址的同步 RpcChannel。Protobuf Stub 可以调用独立运行的 Echo 服务，调用方通过 RpcController 读取失败状态。Linux CI 验证 Debug 和 Release。
-下一阶段完善分帧和断连边界，并让服务端返回可区分的错误。
+已实现 TCP 分帧、RpcProvider、固定地址的同步 RpcChannel 和结构化服务端错误。Protobuf Stub 可以调用独立运行的 Echo 服务，调用方通过 RpcController 读取失败状态和远端错误码。Linux CI 验证 Debug 和 Release。
+下一阶段接入 ZooKeeper 服务注册、地址发现和会话管理。
 
 验证结果以 [Actions 运行记录](https://github.com/cld-919/BridgeRPC/actions) 和 [每日总结](docs/daily/) 为准。
 
@@ -89,7 +89,8 @@ Response payload: hello BridgeRPC
 │   ├── protobuf_contract_test.cc
 │   ├── frame_codec_test.cc
 │   ├── rpc_provider_test.cc
-│   └── rpc_channel_test.cc
+│   ├── rpc_channel_test.cc
+│   └── rpc_protocol_test.cc
 ├── docs/
 │   ├── architecture.md
 │   ├── protobuf.md

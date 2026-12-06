@@ -7,6 +7,7 @@ namespace bridgerpc {
 void RpcController::Reset()
 {
     failure_.reset();
+    remote_error_code_.reset();
     on_completion_ = nullptr;
 }
 
@@ -23,6 +24,18 @@ std::string RpcController::ErrorText() const
 void RpcController::SetFailed(const std::string& reason)
 {
     failure_ = reason;
+    remote_error_code_.reset();
+}
+
+std::optional<protocol::RpcErrorCode> RpcController::RemoteErrorCode() const
+{
+    return remote_error_code_;
+}
+
+void RpcController::SetRemoteFailure(protocol::RpcErrorCode code, const std::string& reason)
+{
+    SetFailed(reason);
+    remote_error_code_ = code;
 }
 
 void RpcController::StartCancel()

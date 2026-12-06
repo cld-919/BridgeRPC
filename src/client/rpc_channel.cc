@@ -17,13 +17,18 @@
 #include <google/protobuf/message.h>
 
 #include "bridgerpc/protocol/frame_codec.h"
+#include "bridgerpc/rpc_controller.h"
 #include "rpc_envelope.pb.h"
 
 namespace bridgerpc {
 namespace {
 
-using protocol::DecodeStatus;
 using protocol::FrameType;
+
+struct CallFailure {
+    std::string text;
+    std::optional<protocol::RpcErrorCode> remote_code = std::nullopt;
+};
 
 class Socket {
 public:
@@ -44,19 +49,19 @@ private:
     int fd_;
 };
 
-std::string SocketError(const char* operation, int code)
+CallFailure SocketError(const char* operation, int code)
 {
-    return std::string(operation) + ": " + std::generic_category().message(code);
+    return {std::string(operation) + ": " + std::generic_category().message(code)};
 }
 
-std::optional<std::string> WriteRequest(int fd, std::string_view wire)
+std::optional<CallFailure> WriteRequest(int fd, std::string_view wire)
 {
     while (!wire.empty()) {
         const auto count = ::send(fd, wire.data(), wire.size(), MSG_NOSIGNAL);
         if (count > 0) {
             wire.remove_prefix(static_cast<std::size_t>(count));
         } else if (count == 0) {
-            return "Send request: socket made no progress";
+            return CallFailure{"Send request: socket made no progress"};
         } else if (errno != EINTR) {
             return SocketError("Send request", errno);
         }
@@ -64,51 +69,82 @@ std::optional<std::string> WriteRequest(int fd, std::string_view wire)
     return std::nullopt;
 }
 
-std::optional<std::string> DecodeResponse(std::string_view payload,
+std::optional<CallFailure> DecodeResponse(std::string_view payload,
                                           google::protobuf::Message& response)
 {
     protocol::RpcResponse envelope;
     if (!envelope.ParseFromArray(payload.data(), static_cast<int>(payload.size()))) {
-        return "Decode response: invalid RPC envelope";
+        return CallFailure{"Decode response: invalid RPC envelope"};
     }
 
     std::unique_ptr<google::protobuf::Message> decoded(response.New());
     if (!decoded->ParseFromString(envelope.payload())) {
-        return "Decode response: invalid Protobuf payload";
+        return CallFailure{"Decode response: invalid Protobuf payload"};
     }
     response.CopyFrom(*decoded);
     return std::nullopt;
 }
 
-std::optional<std::string> ReadResponse(int fd, google::protobuf::Message& response)
+std::optional<CallFailure> DecodeRemoteError(std::string_view payload)
 {
-    std::array<char, 8192> chunk;
-    std::string wire;
-    for (;;) {
-        const auto count = ::recv(fd, chunk.data(), chunk.size(), 0);
-        if (count < 0) {
-            if (errno == EINTR) {
-                continue;
-            }
-            return SocketError("Receive response", errno);
-        }
-        if (count == 0) {
-            return "Receive response: peer closed before a complete frame";
-        }
-
-        wire.append(chunk.data(), static_cast<std::size_t>(count));
-        const auto frame = protocol::DecodeFrame(wire);
-        if (frame.status == DecodeStatus::kNeedMoreData) {
-            continue;
-        }
-        if (frame.status != DecodeStatus::kFrameReady || frame.type != FrameType::kResponse) {
-            return "Receive response: invalid response frame";
-        }
-        return DecodeResponse(frame.payload, response);
+    protocol::RpcError error;
+    if (!error.ParseFromArray(payload.data(), static_cast<int>(payload.size())) ||
+        error.code() == protocol::RPC_ERROR_CODE_UNSPECIFIED ||
+        !protocol::RpcErrorCode_IsValid(error.code())) {
+        return CallFailure{"Decode response: invalid RPC error"};
     }
+
+    const auto code = error.code();
+    return CallFailure{"Remote error: " + protocol::RpcErrorCode_Name(code), code};
 }
 
-std::optional<std::string> Invoke(const std::string& ipv4_address, std::uint16_t port,
+std::optional<CallFailure> ReadExactly(int fd, char* data, std::size_t size)
+{
+    while (size != 0) {
+        const auto count = ::recv(fd, data, size, 0);
+        if (count > 0) {
+            data += count;
+            size -= static_cast<std::size_t>(count);
+        } else if (count == 0) {
+            return CallFailure{"Receive response: peer closed before a complete frame"};
+        } else if (errno != EINTR) {
+            return SocketError("Receive response", errno);
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<CallFailure> ReadResponse(int fd, google::protobuf::Message& response)
+{
+    std::array<char, protocol::kFrameLengthBytes> prefix;
+    if (auto error = ReadExactly(fd, prefix.data(), prefix.size())) {
+        return error;
+    }
+    const auto body_size = protocol::DecodeFrameLength({prefix.data(), prefix.size()});
+    if (!body_size) {
+        return CallFailure{"Receive response: invalid frame length"};
+    }
+
+    char type_byte;
+    if (auto error = ReadExactly(fd, &type_byte, sizeof type_byte)) {
+        return error;
+    }
+    const auto type = static_cast<FrameType>(static_cast<std::uint8_t>(type_byte));
+    if (type != FrameType::kResponse && type != FrameType::kError) {
+        return CallFailure{"Receive response: invalid frame type"};
+    }
+
+    std::string payload(*body_size - sizeof type_byte, '\0');
+    if (auto error = ReadExactly(fd, payload.data(), payload.size())) {
+        return error;
+    }
+    if (type == FrameType::kError) {
+        return DecodeRemoteError(payload);
+    }
+    return DecodeResponse(payload, response);
+}
+
+std::optional<CallFailure> Invoke(const std::string& ipv4_address, std::uint16_t port,
                                   const google::protobuf::MethodDescriptor* method,
                                   const google::protobuf::Message* request,
                                   google::protobuf::Message* response)
@@ -116,7 +152,7 @@ std::optional<std::string> Invoke(const std::string& ipv4_address, std::uint16_t
     if (!method || !request || !response ||
         request->GetDescriptor() != method->input_type() ||
         response->GetDescriptor() != method->output_type()) {
-        return "Invalid call: request and response must match the method descriptor";
+        return CallFailure{"Invalid call: request and response must match the method descriptor"};
     }
 
     sockaddr_in address{};
@@ -124,30 +160,30 @@ std::optional<std::string> Invoke(const std::string& ipv4_address, std::uint16_t
     address.sin_port = htons(port);
     if (port == 0 || ipv4_address.find('\0') != std::string::npos ||
         ::inet_pton(AF_INET, ipv4_address.c_str(), &address.sin_addr) != 1) {
-        return "Invalid endpoint: expected a numeric IPv4 address and a nonzero port";
+        return CallFailure{"Invalid endpoint: expected a numeric IPv4 address and a nonzero port"};
     }
 
     if (request->ByteSizeLong() > protocol::kMaxFramePayloadBytes) {
-        return "Encode request: request exceeds the frame limit";
+        return CallFailure{"Encode request: request exceeds the frame limit"};
     }
 
     protocol::RpcRequest envelope;
     envelope.set_service_name(method->service()->full_name());
     envelope.set_method_name(method->name());
     if (!request->SerializeToString(envelope.mutable_payload())) {
-        return "Encode request: could not serialize the Protobuf request";
+        return CallFailure{"Encode request: could not serialize the Protobuf request"};
     }
     if (envelope.ByteSizeLong() > protocol::kMaxFramePayloadBytes) {
-        return "Encode request: request exceeds the frame limit";
+        return CallFailure{"Encode request: request exceeds the frame limit"};
     }
 
     std::string payload;
     if (!envelope.SerializeToString(&payload)) {
-        return "Encode request: could not serialize the RPC envelope";
+        return CallFailure{"Encode request: could not serialize the RPC envelope"};
     }
     const auto wire = protocol::EncodeFrame(FrameType::kRequest, payload);
     if (!wire) {
-        return "Encode request: invalid request frame";
+        return CallFailure{"Encode request: invalid request frame"};
     }
 
     const Socket socket(::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, IPPROTO_TCP));
@@ -178,7 +214,12 @@ void RpcChannel::CallMethod(const google::protobuf::MethodDescriptor* method,
 {
     const auto error = Invoke(ipv4_address_, port_, method, request, response);
     if (error && controller) {
-        controller->SetFailed(*error);
+        auto* bridge_controller = dynamic_cast<bridgerpc::RpcController*>(controller);
+        if (bridge_controller && error->remote_code) {
+            bridge_controller->SetRemoteFailure(*error->remote_code, error->text);
+        } else {
+            controller->SetFailed(error->text);
+        }
     }
     if (done) {
         done->Run();

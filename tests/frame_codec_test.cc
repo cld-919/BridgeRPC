@@ -35,6 +35,15 @@ void CheckWireLayout()
     const auto response = EncodeFrame(FrameType::kResponse, {});
     Expect(response && *response == kEmptyResponseWire, "empty response matches fixture");
 
+    constexpr std::string_view error_payload{"\x08\x03", 2};
+    constexpr std::string_view error_fixture{"\x00\x00\x00\x03\x03\x08\x03", 7};
+    const auto error = EncodeFrame(FrameType::kError, error_payload);
+    Expect(error && *error == error_fixture, "error frame matches its separate wire type");
+    const auto decoded_error = DecodeFrame(error_fixture);
+    Expect(decoded_error.status == DecodeStatus::kFrameReady &&
+               decoded_error.type == FrameType::kError && decoded_error.payload == error_payload,
+           "error frame decodes as an error without changing successful responses");
+
     const auto decoded = DecodeFrame(kRequestWire);
     Expect(decoded.status == DecodeStatus::kFrameReady && decoded.type == FrameType::kRequest,
            "request type survives decoding");
@@ -91,7 +100,7 @@ void CheckLimitsAndInvalidInput()
 
     payload.push_back('x');
     Expect(!EncodeFrame(FrameType::kResponse, payload), "oversized payload is refused at encoding");
-    Expect(!EncodeFrame(static_cast<FrameType>(3), {}), "unrecognized type is refused at encoding");
+    Expect(!EncodeFrame(static_cast<FrameType>(4), {}), "unrecognized type is refused at encoding");
 
     const auto oversized = DecodeFrame(std::string_view{"\x00\x10\x00\x02", 4});
     Expect(oversized.status == DecodeStatus::kInvalidLength && oversized.bytes_consumed == 0,
@@ -99,7 +108,7 @@ void CheckLimitsAndInvalidInput()
     const auto zero = DecodeFrame(std::string_view{"\x00\x00\x00\x00", 4});
     Expect(zero.status == DecodeStatus::kInvalidLength && zero.bytes_consumed == 0,
            "a frame must include a type byte");
-    const auto invalid_type = DecodeFrame(std::string_view{"\x00\x00\x00\x01\x03", 5});
+    const auto invalid_type = DecodeFrame(std::string_view{"\x00\x00\x00\x01\x04", 5});
     Expect(invalid_type.status == DecodeStatus::kInvalidType && invalid_type.bytes_consumed == 0,
            "unknown type is refused without consuming input");
 }

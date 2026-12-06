@@ -14,6 +14,7 @@ inline constexpr std::size_t kMaxFramePayloadBytes = 1024 * 1024;
 enum class FrameType : std::uint8_t {
     kRequest = 1,
     kResponse = 2,
+    kError = 3,
 };
 
 enum class DecodeStatus {
@@ -32,6 +33,9 @@ struct DecodedFrame {
 
 // The big-endian length includes the type byte and excludes the length itself.
 std::optional<std::string> EncodeFrame(FrameType type, std::string_view payload);
+
+// Validates the complete four-byte prefix and returns its length, including the type byte.
+std::optional<std::size_t> DecodeFrameLength(std::string_view prefix);
 
 // Only a ready frame has a type, a payload, and a nonzero consumed count.
 // The payload refers to input and must be used before input is modified.

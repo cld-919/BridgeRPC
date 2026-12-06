@@ -11,7 +11,7 @@
 载荷采用 `bytes` 以保存任意二进制内容，包括嵌入的 NUL 字节。
 字段编号是通信约定的一部分，后续新增字段应使用新的编号，避免改变已有字段的含义。
 
-序列化示例演示 Echo 请求、响应和方法描述信息。TCP 示例用 `proto/rpc_envelope.proto` 定义的 `RpcRequest` 和 `RpcResponse` 携带序列化后的业务消息，数据布局见 [网络与分帧说明](network.md)。
+序列化示例演示 Echo 请求、响应和方法描述信息。TCP 示例用 `proto/rpc_envelope.proto` 定义的 `RpcRequest` 和 `RpcResponse` 携带序列化后的业务消息。错误帧用单独的 `RpcError` 携带 `RpcErrorCode`，成功响应的字段编号照旧。[网络与分帧说明](network.md)
 
 ## C++ 代码生成
 

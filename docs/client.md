@@ -2,7 +2,7 @@
 
 `RpcChannel` 实现 Protobuf 的通用 Channel 接口。调用 `EchoService::Stub::Echo` 时，Stub 把方法描述符、请求和响应传给 Channel。Channel 从描述符中获取服务全名和方法名，序列化请求，连接构造时指定的 IPv4 地址及端口。每次调用建立一条 TCP 连接，收到完整响应并解码后关闭连接。
 
-发送循环处理短写和 `EINTR`。接收循环累积 TCP 字节，用现有帧解码器判断响应是否完整。连接错误、提前断开、帧错误和解析错误会通过 `RpcController` 返回。只有成功解码才更新调用方的响应对象。[Linux send](https://man7.org/linux/man-pages/man2/send.2.html) · [Linux recv](https://man7.org/linux/man-pages/man2/recv.2.html)
+发送循环处理短写和 `EINTR`。接收时先读取并验证四字节长度，再检查类型并按声明长度读齐载荷。连接错误、提前断开、帧错误和解析错误会通过 `RpcController` 返回。只有成功解码才更新调用方的响应对象。[Linux send](https://man7.org/linux/man-pages/man2/send.2.html) · [Linux recv](https://man7.org/linux/man-pages/man2/recv.2.html)
 
 传入非空完成回调时，Channel 在调用线程中执行一次回调，然后返回。回调执行时，响应或控制器错误已就绪。每次调用使用独立的 Controller，或者在上一次调用结束后用 `Reset()` 清除状态再复用。[Protobuf Service 和 RpcChannel 接口](https://protobuf.dev/reference/cpp/api-docs/google.protobuf.service/)
 
@@ -42,8 +42,10 @@ if (controller.Failed()) {
 }
 ```
 
-当前客户端接受数字 IPv4 地址。同步调用阻塞调用线程，应用层总超时按第 8 阶段安排。服务端收到无法分发的请求时会关闭连接，客户端报告接收失败。服务发现和结构化服务端错误各按后续阶段接入。
+服务端发来错误帧时，`Failed()` 返回 `true`，`ErrorText()` 包含错误码名称，`RemoteErrorCode()` 返回可直接比较的 `RpcErrorCode`。连接失败、响应损坏或提前断连时，`RemoteErrorCode()` 为空。`Reset()` 会同时清除错误文本和远端码。[错误码表](network.md#错误与断连)
+
+当前客户端接受数字 IPv4 地址，每次调用处理一个响应帧。同步等待的应用层总超时按第 8 阶段安排，服务发现按第 7 阶段接入。
 
 ## 验证
 
-`rpc_channel` 测试通过实际 TCP 发送 32 KiB 的含 NUL 字节载荷，并校验回调时机、错误状态和复用前的状态重置。Linux CI 还分别运行两个 Echo 程序，检查固定地址的命令行调用。
+`rpc_channel` 通过实际 TCP 发送 32 KiB 的含 NUL 字节载荷，并校验回调时机、远端错误码、控制器重置和接收半帧时的 EOF。Linux CI 还分别运行两个 Echo 程序，检查固定地址的命令行调用。
