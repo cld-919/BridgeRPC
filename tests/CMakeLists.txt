@@ -17,6 +17,19 @@ if(BRIDGERPC_ENABLE_MUDUO)
     list(APPEND bridgerpc_tests rpc_channel_test rpc_protocol_test)
 endif()
 
+if(BRIDGERPC_ENABLE_ZOOKEEPER)
+    add_executable(zookeeper_registry_test zookeeper_registry_test.cc)
+    target_link_libraries(zookeeper_registry_test PRIVATE bridgerpc_zookeeper Threads::Threads)
+    list(APPEND bridgerpc_tests zookeeper_registry_test)
+
+    set(BRIDGERPC_TEST_ZOOKEEPER "" CACHE STRING "ZooKeeper ensemble for local integration tests")
+    if(BRIDGERPC_TEST_ZOOKEEPER)
+        add_test(NAME zookeeper_registry
+            COMMAND zookeeper_registry_test "${BRIDGERPC_TEST_ZOOKEEPER}")
+        set_tests_properties(zookeeper_registry PROPERTIES TIMEOUT 30)
+    endif()
+endif()
+
 foreach(test_target IN LISTS bridgerpc_tests)
     set_target_properties(${test_target}
         PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"

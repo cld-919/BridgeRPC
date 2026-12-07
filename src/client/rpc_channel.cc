@@ -144,7 +144,7 @@ std::optional<CallFailure> ReadResponse(int fd, google::protobuf::Message& respo
     return DecodeResponse(payload, response);
 }
 
-std::optional<CallFailure> Invoke(const std::string& ipv4_address, std::uint16_t port,
+std::optional<CallFailure> Invoke(const std::variant<RpcEndpoint, EndpointResolver>& destination,
                                   const google::protobuf::MethodDescriptor* method,
                                   const google::protobuf::Message* request,
                                   google::protobuf::Message* response)
@@ -155,6 +155,21 @@ std::optional<CallFailure> Invoke(const std::string& ipv4_address, std::uint16_t
         return CallFailure{"Invalid call: request and response must match the method descriptor"};
     }
 
+    ResolveResult resolved;
+    const auto* endpoint = std::get_if<RpcEndpoint>(&destination);
+    if (!endpoint) {
+        const auto& resolver = std::get<EndpointResolver>(destination);
+        if (!resolver) {
+            return CallFailure{"Resolve service: no endpoint resolver is configured"};
+        }
+        resolved = resolver(method->service()->full_name());
+        if (const auto* error = std::get_if<std::string>(&resolved)) {
+            return CallFailure{"Resolve service: " + *error};
+        }
+        endpoint = &std::get<RpcEndpoint>(resolved);
+    }
+
+    const auto& [ipv4_address, port] = *endpoint;
     sockaddr_in address{};
     address.sin_family = AF_INET;
     address.sin_port = htons(port);
@@ -202,7 +217,11 @@ std::optional<CallFailure> Invoke(const std::string& ipv4_address, std::uint16_t
 } // namespace
 
 RpcChannel::RpcChannel(std::string ipv4_address, std::uint16_t port)
-    : ipv4_address_(std::move(ipv4_address)), port_(port)
+    : destination_(RpcEndpoint{std::move(ipv4_address), port})
+{
+}
+
+RpcChannel::RpcChannel(EndpointResolver resolver) : destination_(std::move(resolver))
 {
 }
 
@@ -212,7 +231,7 @@ void RpcChannel::CallMethod(const google::protobuf::MethodDescriptor* method,
                             google::protobuf::Message* response,
                             google::protobuf::Closure* done)
 {
-    const auto error = Invoke(ipv4_address_, port_, method, request, response);
+    const auto error = Invoke(destination_, method, request, response);
     if (error && controller) {
         auto* bridge_controller = dynamic_cast<bridgerpc::RpcController*>(controller);
         if (bridge_controller && error->remote_code) {

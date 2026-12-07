@@ -81,4 +81,14 @@ DispatchResult RpcProvider::Dispatch(const protocol::RpcRequest& request)
     return result;
 }
 
+std::vector<std::string> RpcProvider::ServiceNames() const
+{
+    std::vector<std::string> names;
+    names.reserve(services_.size());
+    for (const auto& entry : services_) {
+        names.push_back(entry.first);
+    }
+    return names;
+}
+
 } // namespace bridgerpc

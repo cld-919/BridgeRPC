@@ -44,7 +44,7 @@ if (controller.Failed()) {
 
 服务端发来错误帧时，`Failed()` 返回 `true`，`ErrorText()` 包含错误码名称，`RemoteErrorCode()` 返回可直接比较的 `RpcErrorCode`。连接失败、响应损坏或提前断连时，`RemoteErrorCode()` 为空。`Reset()` 会同时清除错误文本和远端码。[错误码表](network.md#错误与断连)
 
-当前客户端接受数字 IPv4 地址，每次调用处理一个响应帧。同步等待的应用层总超时按第 8 阶段安排，服务发现按第 7 阶段接入。
+每次同步调用连接一个数字 IPv4 端点，读取一个响应帧。可以直接指定端点，也可以用 `RpcChannel(EndpointResolver)` 在调用前按服务名解析端点。找不到实例或查询失败时，控制器记录 `Resolve service:` 错误。应用层总超时按第 8 阶段安排。[ZooKeeper 使用说明](zookeeper.md)
 
 ## 验证
 

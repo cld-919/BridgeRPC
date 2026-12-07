@@ -49,11 +49,11 @@ jobs:
       - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y protobuf-compiler libprotobuf-dev libboost-dev
+          sudo apt-get install --no-install-recommends -y protobuf-compiler libprotobuf-dev libboost-dev libzookeeper-mt-dev zookeeper
       - name: Show toolchain and muduo revision
         run: |
           protoc --version
-          dpkg-query -W protobuf-compiler libprotobuf-dev libboost-dev
+          dpkg-query -W protobuf-compiler libprotobuf-dev libboost-dev libzookeeper-mt-dev zookeeper
           cmake --version
           git -C build/deps/muduo-src rev-parse HEAD
       - name: Build muduo network library
@@ -65,7 +65,8 @@ jobs:
       - name: Configure
         run: |
           cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
-            -DBRIDGERPC_ENABLE_MUDUO=ON \
+            -DBRIDGERPC_ENABLE_MUDUO=ON -DBRIDGERPC_ENABLE_ZOOKEEPER=ON \
+            -DBRIDGERPC_TEST_ZOOKEEPER=127.0.0.1:22181 \
             -DMuduo_INCLUDE_DIR="$PWD/build/deps/muduo-src" \
             -DMuduo_NET_LIBRARY="$PWD/build/deps/muduo-build/lib/libmuduo_net.a" \
             -DMuduo_BASE_LIBRARY="$PWD/build/deps/muduo-build/lib/libmuduo_base.a"
@@ -104,6 +105,5 @@ jobs:
           output=$(timeout 5s ./build/bin/rpc_echo_client 127.0.0.1 19306 'hello from CI')
           printf '%s\n' "$output"
           test "$output" = 'Echo response: hello from CI'
-      - name: Run protocol and TCP loopback tests
-        working-directory: build
-        run: ctest --output-on-failure --verbose
+      - name: Run CTest and verify ZooKeeper discovery and session recovery
+        run: bash tests/run_zookeeper_ci.sh build

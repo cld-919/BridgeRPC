@@ -1,10 +1,10 @@
 # BridgeRPC 架构规划
 
-当前已实现 Protobuf 消息、TCP 分帧、结构化错误、RpcProvider 和固定 IPv4 地址的同步客户端。独立进程中的 Protobuf Stub 可以通过 muduo 服务端调用注册的方法。ZooKeeper 注册发现和调用超时将在后续阶段接入。[RpcProvider 说明](provider.md) · [同步客户端说明](client.md)
+当前已实现 Protobuf 消息、TCP 分帧、结构化错误、RpcProvider 和同步客户端。客户端可以连接固定 IPv4 地址，也可以按 Protobuf 服务全名从 ZooKeeper 获取实例。调用超时将在下一阶段接入。[RpcProvider 说明](provider.md) · [同步客户端说明](client.md) · [ZooKeeper 使用说明](zookeeper.md)
 
 ## 调用链
 
-客户端当前使用构造时指定的 IPv4 地址和端口。图中的 ZooKeeper 寻址是后续接入点。
+固定地址模式直接连接指定端点。ZooKeeper 模式在每次调用前解析方法所属的服务名。
 
 ```mermaid
 sequenceDiagram
@@ -35,14 +35,14 @@ sequenceDiagram
 | Protocol / Codec | 定义请求响应格式，处理半帧、多帧和长度校验 |
 | RpcProvider | 按服务全名注册，通过 Protobuf 描述符定位并调用业务方法 |
 | MuduoRpcServer | 解码请求信封，将它交给 RpcProvider，再发送响应帧 |
-| RpcChannel | 连接固定地址，发送请求帧并读取一条完整响应 |
+| RpcChannel | 选择固定地址或查询服务实例，发送请求帧并读取一条完整响应 |
 | RpcController | 记录失败状态、错误文本与可选的远端错误码 |
-| ZooKeeper Client | 服务注册、服务发现和会话状态处理 |
+| ZooKeeperRegistry | 发布临时实例节点、查询实例，并在会话过期后重新发布 |
 | Logger | 记录运行事件和诊断信息 |
 
 ## 第一版范围
 
-第一版以同步调用为主，先通过固定地址接通客户端与服务端，再接入服务发现。
+第一版采用同步调用，支持固定地址和 ZooKeeper 寻址。
 请求和响应都需要明确的消息边界。发生错误时必须能向调用方报告具体状态。
 连接池、并发多路复用和自动重试留待基础调用与测试稳定后评估。
 

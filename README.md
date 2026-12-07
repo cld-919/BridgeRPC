@@ -4,8 +4,8 @@
 
 ## 当前进度
 
-已实现 TCP 分帧、RpcProvider、固定地址的同步 RpcChannel 和结构化服务端错误。Protobuf Stub 可以调用独立运行的 Echo 服务，调用方通过 RpcController 读取失败状态和远端错误码。Linux CI 验证 Debug 和 Release。
-下一阶段接入 ZooKeeper 服务注册、地址发现和会话管理。
+Protobuf Stub 可以通过固定地址或 ZooKeeper 服务发现调用独立运行的 Echo 服务。服务端发布临时实例节点，并在会话过期后重新发布。调用方通过 RpcController 读取失败状态和远端错误码。Linux CI 验证 Debug 和 Release。
+下一阶段为同步调用增加明确的超时时间预算。
 
 验证结果以 [Actions 运行记录](https://github.com/cld-919/BridgeRPC/actions) 和 [每日总结](docs/daily/) 为准。
 
@@ -52,6 +52,10 @@ Response payload: hello BridgeRPC
 
 客户端成功时打印 `Echo response: hello BridgeRPC`。完整构建步骤和错误状态的用法见 [同步客户端说明](docs/client.md)。
 
+### ZooKeeper 服务发现
+
+在 Linux 或 WSL 上启用 `-DBRIDGERPC_ENABLE_ZOOKEEPER=ON`，再用 `--zk` 为两个 Echo 程序指定同一个 ZooKeeper 地址。服务端从已注册的 Protobuf 服务中取得服务全名，客户端按该名称查询实例。构建步骤、运行命令和会话行为见 [ZooKeeper 使用说明](docs/zookeeper.md)。
+
 ### muduo TCP 回环示例
 
 在 Linux 或 WSL 中准备 muduo 后，用 `-DBRIDGERPC_ENABLE_MUDUO=ON` 构建 `muduo_loopback`。
@@ -69,15 +73,17 @@ Response payload: hello BridgeRPC
 │   └── rpc_envelope.proto
 ├── include/bridgerpc/
 │   ├── client/rpc_channel.h
+│   ├── discovery/              # 实例地址与 ZooKeeper 接口
 │   ├── protocol/frame_codec.h
 │   ├── rpc_controller.h
 │   └── server/                 # RpcProvider 与 muduo 适配器接口
 ├── src/
 │   ├── client/rpc_channel.cc
+│   ├── discovery/zookeeper_registry.cc
 │   ├── protocol/frame_codec.cc
 │   ├── rpc_controller.cc
 │   └── server/                 # 注册、分发与 TCP 收发
-├── cmake/FindMuduo.cmake
+├── cmake/                       # muduo、ZooKeeper 开发库查找
 ├── examples/
 │   ├── CMakeLists.txt
 │   ├── bootstrap/main.cc
@@ -90,13 +96,16 @@ Response payload: hello BridgeRPC
 │   ├── frame_codec_test.cc
 │   ├── rpc_provider_test.cc
 │   ├── rpc_channel_test.cc
-│   └── rpc_protocol_test.cc
+│   ├── rpc_protocol_test.cc
+│   ├── zookeeper_registry_test.cc
+│   └── run_zookeeper_ci.sh
 ├── docs/
 │   ├── architecture.md
 │   ├── protobuf.md
 │   ├── network.md
 │   ├── provider.md
 │   ├── client.md
+│   ├── zookeeper.md
 │   ├── roadmap.md
 │   └── daily/
 └── .github/workflows/build.yml
@@ -109,6 +118,7 @@ Response payload: hello BridgeRPC
 - [TCP 帧格式与 muduo 回环示例](docs/network.md)
 - [RpcProvider 服务注册与方法分发](docs/provider.md)
 - [RpcChannel 同步客户端与失败状态](docs/client.md)
+- [ZooKeeper 服务注册、发现与会话](docs/zookeeper.md)
 - [十阶段开发清单](docs/roadmap.md)
 - [每日上传总结](docs/daily/)
 

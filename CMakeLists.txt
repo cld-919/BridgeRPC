@@ -12,13 +12,23 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(CTest)
 
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
 option(BRIDGERPC_ENABLE_MUDUO "Build muduo networking targets on Linux" OFF)
 if(BRIDGERPC_ENABLE_MUDUO)
     if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
         message(FATAL_ERROR "Muduo networking targets require Linux or WSL.")
     endif()
-    list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
     find_package(Muduo REQUIRED)
+endif()
+
+option(BRIDGERPC_ENABLE_ZOOKEEPER "Build ZooKeeper service discovery on Linux" OFF)
+if(BRIDGERPC_ENABLE_ZOOKEEPER)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(FATAL_ERROR "ZooKeeper discovery targets require Linux or WSL.")
+    endif()
+    find_package(Threads REQUIRED)
+    find_package(ZooKeeper REQUIRED)
 endif()
 
 add_subdirectory(proto)

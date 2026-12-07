@@ -25,6 +25,13 @@ if(BRIDGERPC_ENABLE_MUDUO)
     list(APPEND bridgerpc_libraries bridgerpc_muduo)
 endif()
 
+if(BRIDGERPC_ENABLE_ZOOKEEPER)
+    add_library(bridgerpc_zookeeper STATIC discovery/zookeeper_registry.cc)
+    target_include_directories(bridgerpc_zookeeper PUBLIC "${PROJECT_SOURCE_DIR}/include")
+    target_link_libraries(bridgerpc_zookeeper PRIVATE ZooKeeper::Client Threads::Threads)
+    list(APPEND bridgerpc_libraries bridgerpc_zookeeper)
+endif()
+
 foreach(library_target IN LISTS bridgerpc_libraries)
     if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
         target_compile_options(${library_target} PRIVATE -Wall -Wextra -Wpedantic)
