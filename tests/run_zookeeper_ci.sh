@@ -80,7 +80,7 @@ done
 grep -Fxq "$ready_line" "$server_log"
 
 probe_echo() {
-    timeout 2s "$bin/rpc_echo_client" --zk "$ensemble" "$1" >"$client_log" 2>&1
+    timeout 2s "$bin/rpc_echo_client" --timeout-ms 1200 --zk "$ensemble" "$1" >"$client_log" 2>&1
 }
 no_instances() {
     grep -Fxq 'Echo failed: Resolve service: No live instances for bridgerpc.example.EchoService' "$client_log"

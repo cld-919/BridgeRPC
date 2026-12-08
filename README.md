@@ -5,7 +5,7 @@
 ## 当前进度
 
 Protobuf Stub 可以通过固定地址或 ZooKeeper 服务发现调用独立运行的 Echo 服务。服务端发布临时实例节点，并在会话过期后重新发布。调用方通过 RpcController 读取失败状态和远端错误码。Linux CI 验证 Debug 和 Release。
-下一阶段为同步调用增加明确的超时时间预算。
+同步调用默认有 3 秒总预算，可按调用调整。预算覆盖 ZooKeeper 查址、TCP 建连、发送和读取。下一阶段会补充集成测试与实测压测。
 
 验证结果以 [Actions 运行记录](https://github.com/cld-919/BridgeRPC/actions) 和 [每日总结](docs/daily/) 为准。
 
@@ -47,7 +47,7 @@ Response payload: hello BridgeRPC
 ```
 
 ```bash
-./build/bin/rpc_echo_client 127.0.0.1 39303 'hello BridgeRPC'
+./build/bin/rpc_echo_client --timeout-ms 1200 127.0.0.1 39303 'hello BridgeRPC'
 ```
 
 客户端成功时打印 `Echo response: hello BridgeRPC`。完整构建步骤和错误状态的用法见 [同步客户端说明](docs/client.md)。
@@ -76,9 +76,10 @@ Response payload: hello BridgeRPC
 │   ├── discovery/              # 实例地址与 ZooKeeper 接口
 │   ├── protocol/frame_codec.h
 │   ├── rpc_controller.h
+│   ├── rpc_deadline.h
 │   └── server/                 # RpcProvider 与 muduo 适配器接口
 ├── src/
-│   ├── client/rpc_channel.cc
+│   ├── client/                  # 同步调用和 TCP 等待
 │   ├── discovery/zookeeper_registry.cc
 │   ├── protocol/frame_codec.cc
 │   ├── rpc_controller.cc
@@ -97,6 +98,7 @@ Response payload: hello BridgeRPC
 │   ├── rpc_provider_test.cc
 │   ├── rpc_channel_test.cc
 │   ├── rpc_protocol_test.cc
+│   ├── rpc_timeout_test.cc
 │   ├── zookeeper_registry_test.cc
 │   └── run_zookeeper_ci.sh
 ├── docs/

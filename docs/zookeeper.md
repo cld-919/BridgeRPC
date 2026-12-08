@@ -17,10 +17,14 @@ cmake --build build --parallel 2
 
 ```bash
 ./build/bin/rpc_echo_server --zk 127.0.0.1:2181 39303
-./build/bin/rpc_echo_client --zk 127.0.0.1:2181 'hello via ZooKeeper'
+./build/bin/rpc_echo_client --timeout-ms 1200 --zk 127.0.0.1:2181 'hello via ZooKeeper'
 ```
 
 命令行 Echo 服务仅监听 IPv4 回环地址；适合在同一台机器或 WSL 环境中演示。固定地址的 `rpc_echo_client 127.0.0.1 39303` 用法见 [同步客户端说明](client.md)。
+
+## 查址预算
+
+Echo 客户端将同步 RPC 的截止时间传给 `Resolve(service, deadline)`。Registry 用一个后台线程执行 ZooKeeper C 客户端操作；调用方最多等到截止时间。同一 Registry 一次处理一个查址请求，其余调用只在各自的预算内等待线程空闲。调用超时后，正在进行的 ZooKeeper 操作会自行完成，Registry 析构会等待该线程退出。应用复用同一 Registry 时，可以把其生命周期放在多次调用之外。[同步调用超时](client.md#调用超时)
 
 ## 会话生命周期
 
@@ -32,6 +36,6 @@ cmake --build build --parallel 2
 
 ## 验证
 
-配置时增加 `-DBRIDGERPC_TEST_ZOOKEEPER=127.0.0.1:22181` 会把真实 ZooKeeper 测试加入 CTest。Linux CI 的 `bash tests/run_zookeeper_ci.sh build` 在独立的数据目录启动 ZooKeeper，并验证两个发布会话、主动关闭、会话过期后的节点删除与重建，以及通过服务名完成的跨进程 Echo。
+配置时增加 `-DBRIDGERPC_TEST_ZOOKEEPER=127.0.0.1:22181` 会把真实 ZooKeeper 测试加入 CTest。Linux CI 的 `bash tests/run_zookeeper_ci.sh build` 在独立的数据目录启动 ZooKeeper，并验证两个发布会话、主动关闭、会话过期后的节点删除与重建，以及通过服务名完成的跨进程 Echo。测试还用静默回环对端验证查址等待会按调用预算返回。
 
 ZooKeeper C 客户端由 Apache ZooKeeper 提供，采用 Apache License 2.0。[上游许可](https://github.com/apache/zookeeper/blob/release-3.9.1/LICENSE.txt)

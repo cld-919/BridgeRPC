@@ -102,7 +102,7 @@ jobs:
             exit 1
           fi
 
-          output=$(timeout 5s ./build/bin/rpc_echo_client 127.0.0.1 19306 'hello from CI')
+          output=$(timeout 5s ./build/bin/rpc_echo_client --timeout-ms 750 127.0.0.1 19306 'hello from CI')
           printf '%s\n' "$output"
           test "$output" = 'Echo response: hello from CI'
       - name: Run CTest and verify ZooKeeper discovery and session recovery

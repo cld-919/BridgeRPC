@@ -1,4 +1,4 @@
-# 固定地址同步 RPC
+# 同步 RPC 客户端
 
 `RpcChannel` 实现 Protobuf 的通用 Channel 接口。调用 `EchoService::Stub::Echo` 时，Stub 把方法描述符、请求和响应传给 Channel。Channel 从描述符中获取服务全名和方法名，序列化请求，连接构造时指定的 IPv4 地址及端口。每次调用建立一条 TCP 连接，收到完整响应并解码后关闭连接。
 
@@ -19,7 +19,7 @@ Linux 或 WSL 可直接构建 TCP 客户端。构建 muduo 服务端须启用 `B
 在第二个终端调用相同地址和端口。
 
 ```bash
-./build/bin/rpc_echo_client 127.0.0.1 39303 'hello BridgeRPC'
+./build/bin/rpc_echo_client --timeout-ms 1200 127.0.0.1 39303 'hello BridgeRPC'
 ```
 
 成功时客户端打印 `Echo response: hello BridgeRPC`。调用失败时打印 Controller 的错误文本，并以退出码 1 结束。用 Ctrl+C 停止服务端。
@@ -44,8 +44,20 @@ if (controller.Failed()) {
 
 服务端发来错误帧时，`Failed()` 返回 `true`，`ErrorText()` 包含错误码名称，`RemoteErrorCode()` 返回可直接比较的 `RpcErrorCode`。连接失败、响应损坏或提前断连时，`RemoteErrorCode()` 为空。`Reset()` 会同时清除错误文本和远端码。[错误码表](network.md#错误与断连)
 
-每次同步调用连接一个数字 IPv4 端点，读取一个响应帧。可以直接指定端点，也可以用 `RpcChannel(EndpointResolver)` 在调用前按服务名解析端点。找不到实例或查询失败时，控制器记录 `Resolve service:` 错误。应用层总超时按第 8 阶段安排。[ZooKeeper 使用说明](zookeeper.md)
+每次同步调用连接一个数字 IPv4 端点，读取一个响应帧。可以直接指定端点，也可以用带截止时间的解析器按服务名查址。找不到实例或查询失败时，控制器记录 `Resolve service:` 错误。[ZooKeeper 使用说明](zookeeper.md)
+
+## 调用超时
+
+默认时间预算为 3000 ms。命令行可在地址或 `--zk` 前加 `--timeout-ms N`。C++ 调用通过 `controller.SetTimeout(std::chrono::milliseconds(1200))` 设置，允许范围为 1 至 `INT_MAX` 毫秒。设置失败时原数值继续有效。`Reset()` 清除失败状态并恢复默认预算。
+
+从进入 Channel 开始用单调时钟计算同一个绝对截止时间。ZooKeeper 发现、TCP 建连、短写和分段读取共用该时间。套接字使用非阻塞模式，`poll` 每次只等待剩余时间。连接就绪后通过 `SO_ERROR` 确认结果。[Linux poll](https://man7.org/linux/man-pages/man2/poll.2.html) · [Linux connect](https://man7.org/linux/man-pages/man2/connect.2.html)
+
+超时后 `Failed()` 和 `TimedOut()` 均为真，`ErrorText()` 标明发生阶段。Channel 释放本次连接，业务响应保持原值。如提供完成回调，返回前仍按原约定调用一次。服务端可能已开始执行请求，超时后重试需由调用方判断业务幂等性。
+
+内置的 ZooKeeper 解析器按截止时间停止等待。自定义解析器可使用 `DeadlineEndpointResolver` 并遵守传入的截止时间。接受单参数的旧解析器仍可使用；它返回后 Channel 才能检测是否已超时。线程调度、库对象析构和用户回调的耗时可能出现在应用观察到的调用或进程退出时间中。
 
 ## 验证
+
+`rpc_timeout` 用 Linux 回环和本地套接字验证建连等待、写端满缓冲、静默对端，以及查址后分段响应共享同一预算。
 
 `rpc_channel` 通过实际 TCP 发送 32 KiB 的含 NUL 字节载荷，并校验回调时机、远端错误码、控制器重置和接收半帧时的 EOF。Linux CI 还分别运行两个 Echo 程序，检查固定地址的命令行调用。

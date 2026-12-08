@@ -11,7 +11,7 @@ target_link_libraries(bridgerpc_provider PUBLIC bridgerpc_proto PRIVATE bridgerp
 
 set(bridgerpc_libraries bridgerpc_protocol bridgerpc_controller bridgerpc_provider)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    add_library(bridgerpc_client STATIC client/rpc_channel.cc)
+    add_library(bridgerpc_client STATIC client/rpc_channel.cc client/tcp_transport.cc)
     target_link_libraries(bridgerpc_client PUBLIC bridgerpc_controller PRIVATE bridgerpc_protocol)
     list(APPEND bridgerpc_libraries bridgerpc_client)
 endif()

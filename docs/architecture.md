@@ -1,6 +1,6 @@
 # BridgeRPC 架构规划
 
-当前已实现 Protobuf 消息、TCP 分帧、结构化错误、RpcProvider 和同步客户端。客户端可以连接固定 IPv4 地址，也可以按 Protobuf 服务全名从 ZooKeeper 获取实例。调用超时将在下一阶段接入。[RpcProvider 说明](provider.md) · [同步客户端说明](client.md) · [ZooKeeper 使用说明](zookeeper.md)
+当前已实现 Protobuf 消息、TCP 分帧、结构化错误、RpcProvider 和同步客户端。客户端可以连接固定 IPv4 地址，也可以按 Protobuf 服务全名从 ZooKeeper 获取实例。每次调用使用单调时钟的一个截止时间，覆盖内置服务查址和 TCP 收发。[RpcProvider 说明](provider.md) · [同步客户端说明](client.md) · [ZooKeeper 使用说明](zookeeper.md)
 
 ## 调用链
 
@@ -36,7 +36,7 @@ sequenceDiagram
 | RpcProvider | 按服务全名注册，通过 Protobuf 描述符定位并调用业务方法 |
 | MuduoRpcServer | 解码请求信封，将它交给 RpcProvider，再发送响应帧 |
 | RpcChannel | 选择固定地址或查询服务实例，发送请求帧并读取一条完整响应 |
-| RpcController | 记录失败状态、错误文本与可选的远端错误码 |
+| RpcController | 配置调用预算，记录超时、错误文本与可选的远端错误码 |
 | ZooKeeperRegistry | 发布临时实例节点、查询实例，并在会话过期后重新发布 |
 | Logger | 记录运行事件和诊断信息 |
 

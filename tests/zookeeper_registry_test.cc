@@ -3,6 +3,8 @@
 #include <string>
 #include <thread>
 
+#include <arpa/inet.h>
+#include <sys/socket.h>
 #include <unistd.h>
 
 #include "bridgerpc/discovery/zookeeper_registry.h"
@@ -59,6 +61,36 @@ bool WaitFor(Predicate predicate)
     return false;
 }
 
+void CheckLookupDeadline()
+{
+    // Listen without replying to the ZooKeeper session handshake.
+    const int fd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, IPPROTO_TCP);
+    if (fd < 0) {
+        Expect(false, "open loopback listener for a stalled ZooKeeper session");
+        return;
+    }
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t length = sizeof address;
+    const bool listening =
+        ::bind(fd, reinterpret_cast<const sockaddr*>(&address), sizeof address) == 0 &&
+        ::listen(fd, 1) == 0 &&
+        ::getsockname(fd, reinterpret_cast<sockaddr*>(&address), &length) == 0;
+    Expect(listening, "start the stalled loopback peer");
+    if (listening) {
+        ZooKeeperRegistry stalled("127.0.0.1:" + std::to_string(ntohs(address.sin_port)));
+        constexpr auto budget = 150ms;
+        const auto started = bridgerpc::RpcClock::now();
+        const auto result = stalled.Resolve("bridgerpc.tests.StalledLookup", started + budget);
+        const auto elapsed = bridgerpc::RpcClock::now() - started;
+        Expect(std::holds_alternative<bridgerpc::ResolveTimeout>(result) &&
+                   elapsed >= budget - 20ms && elapsed < 1s,
+               "the caller stops waiting for a ZooKeeper handshake at its deadline");
+    }
+    ::close(fd);
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -92,8 +124,11 @@ int main(int argc, char* argv[])
     Expect(WaitFor([&] { return NoLiveInstances(observer, service); }),
            "the last instance disappears when its session closes");
 
+
+    CheckLookupDeadline();
     if (failures != 0) {
         return 1;
     }
-    std::cout << "ZooKeeper registration, multiple instances, ownership and session close passed.\n";
+    std::cout << "ZooKeeper registration, multiple instances, ownership and session close passed.\n"
+              << "ZooKeeper discovery deadline passed with a stalled session handshake.\n";
 }

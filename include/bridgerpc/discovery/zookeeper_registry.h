@@ -26,6 +26,10 @@ public:
     // Reads ZooKeeper on each lookup. Returns the first live instance in name order.
     [[nodiscard]] ResolveResult Resolve(std::string_view service_name);
 
+    // Bounds the wait. An in-flight ZooKeeper operation may finish in the worker
+    // after the caller returns. Later lookups share the same single worker.
+    [[nodiscard]] ResolveResult Resolve(std::string_view service_name, RpcDeadline deadline);
+
 private:
     class Impl;
     std::unique_ptr<Impl> impl_;

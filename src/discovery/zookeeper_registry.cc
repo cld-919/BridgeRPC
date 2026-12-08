@@ -4,6 +4,7 @@
 #include <charconv>
 #include <chrono>
 #include <condition_variable>
+#include <exception>
 #include <iostream>
 #include <limits>
 #include <mutex>
@@ -207,6 +208,14 @@ public:
 
     ~Impl()
     {
+        if (lookup_worker_.joinable()) {
+            {
+                std::lock_guard<std::mutex> lock(lookup_mutex_);
+                stop_lookup_ = true;
+            }
+            lookup_changed_.notify_all();
+            lookup_worker_.join();
+        }
         if (worker_.joinable()) {
             {
                 std::lock_guard<std::mutex> lock(stop_mutex_);
@@ -302,7 +311,68 @@ public:
         return "No live instances for " + std::string(service);
     }
 
+    ResolveResult Resolve(std::string_view service, RpcDeadline deadline)
+    {
+        std::unique_lock<std::mutex> lock(lookup_mutex_);
+        if (!lookup_changed_.wait_until(lock, deadline, [this] { return !lookup_; }) ||
+            RpcClock::now() >= deadline) {
+            return ResolveTimeout{};
+        }
+
+        if (!lookup_worker_.joinable()) {
+            try {
+                lookup_worker_ = std::thread([this] { ProcessLookups(); });
+            } catch (const std::system_error& error) {
+                return std::string("Could not start ZooKeeper lookup worker: ") + error.what();
+            }
+        }
+
+        const auto request = std::make_shared<Lookup>(Lookup{std::string(service), deadline, std::nullopt});
+        lookup_ = request;
+        lookup_changed_.notify_all();
+        if (!lookup_changed_.wait_until(lock, deadline, [&request] { return request->result.has_value(); }) ||
+            RpcClock::now() >= deadline) {
+            return ResolveTimeout{};
+        }
+        return std::move(*request->result);
+    }
+
 private:
+    struct Lookup {
+        std::string service;
+        RpcDeadline deadline;
+        std::optional<ResolveResult> result;
+    };
+
+    void ProcessLookups()
+    {
+        std::unique_lock<std::mutex> lock(lookup_mutex_);
+        for (;;) {
+            lookup_changed_.wait(lock, [this] { return stop_lookup_ || lookup_; });
+            if (stop_lookup_) {
+                return;
+            }
+
+            const auto request = lookup_;
+            ResolveResult result = ResolveTimeout{};
+            if (RpcClock::now() < request->deadline) {
+                // Only the worker enters the synchronous C client. A timed-out
+                // caller can return while the worker retains the request and session.
+                lock.unlock();
+                try {
+                    result = Resolve(request->service);
+                } catch (const std::exception& error) {
+                    result = std::string("ZooKeeper lookup failed: ") + error.what();
+                }
+                lock.lock();
+            }
+
+            request->result = std::move(result);
+            lookup_.reset();
+            lookup_changed_.notify_all();
+        }
+    }
+
     std::optional<std::string> Refresh()
     {
         if (ensemble_.empty() || ensemble_.find('\0') != std::string::npos) {
@@ -371,6 +441,11 @@ private:
     std::condition_variable stop_changed_;
     bool stopping_ = false;
     std::thread worker_;
+    std::mutex lookup_mutex_;
+    std::condition_variable lookup_changed_;
+    std::shared_ptr<Lookup> lookup_;
+    bool stop_lookup_ = false;
+    std::thread lookup_worker_;
 };
 
 ZooKeeperRegistry::ZooKeeperRegistry(std::string ensemble)
@@ -389,6 +464,11 @@ std::optional<std::string> ZooKeeperRegistry::Publish(const std::vector<std::str
 ResolveResult ZooKeeperRegistry::Resolve(std::string_view service_name)
 {
     return impl_->Resolve(service_name);
+}
+
+ResolveResult ZooKeeperRegistry::Resolve(std::string_view service_name, RpcDeadline deadline)
+{
+    return impl_->Resolve(service_name, deadline);
 }
 
 } // namespace bridgerpc

@@ -19,6 +19,7 @@
 #include "bridgerpc/protocol/frame_codec.h"
 #include "bridgerpc/rpc_controller.h"
 #include "rpc_envelope.pb.h"
+#include "tcp_transport.h"
 
 namespace bridgerpc {
 namespace {
@@ -28,6 +29,7 @@ using protocol::FrameType;
 struct CallFailure {
     std::string text;
     std::optional<protocol::RpcErrorCode> remote_code = std::nullopt;
+    bool timed_out = false;
 };
 
 class Socket {
@@ -54,23 +56,29 @@ CallFailure SocketError(const char* operation, int code)
     return {std::string(operation) + ": " + std::generic_category().message(code)};
 }
 
-std::optional<CallFailure> WriteRequest(int fd, std::string_view wire)
+CallFailure DeadlineExceeded(const char* operation)
 {
-    while (!wire.empty()) {
-        const auto count = ::send(fd, wire.data(), wire.size(), MSG_NOSIGNAL);
-        if (count > 0) {
-            wire.remove_prefix(static_cast<std::size_t>(count));
-        } else if (count == 0) {
-            return CallFailure{"Send request: socket made no progress"};
-        } else if (errno != EINTR) {
-            return SocketError("Send request", errno);
-        }
+    return {std::string(operation) + ": RPC deadline exceeded", std::nullopt, true};
+}
+
+std::optional<CallFailure> CheckIo(detail::IoResult result, const char* operation,
+                                   const char* closed_reason)
+{
+    switch (result.status) {
+    case detail::IoStatus::kOk:
+        return std::nullopt;
+    case detail::IoStatus::kTimeout:
+        return DeadlineExceeded(operation);
+    case detail::IoStatus::kClosed:
+        return CallFailure{closed_reason};
+    case detail::IoStatus::kError:
+        return SocketError(operation, result.error);
     }
-    return std::nullopt;
+    return CallFailure{"Unexpected socket status"};
 }
 
 std::optional<CallFailure> DecodeResponse(std::string_view payload,
-                                          google::protobuf::Message& response)
+                                          google::protobuf::Message& response, RpcDeadline deadline)
 {
     protocol::RpcResponse envelope;
     if (!envelope.ParseFromArray(payload.data(), static_cast<int>(payload.size()))) {
@@ -80,6 +88,9 @@ std::optional<CallFailure> DecodeResponse(std::string_view payload,
     std::unique_ptr<google::protobuf::Message> decoded(response.New());
     if (!decoded->ParseFromString(envelope.payload())) {
         return CallFailure{"Decode response: invalid Protobuf payload"};
+    }
+    if (RpcClock::now() >= deadline) {
+        return DeadlineExceeded("Decode response");
     }
     response.CopyFrom(*decoded);
     return std::nullopt;
@@ -98,26 +109,18 @@ std::optional<CallFailure> DecodeRemoteError(std::string_view payload)
     return CallFailure{"Remote error: " + protocol::RpcErrorCode_Name(code), code};
 }
 
-std::optional<CallFailure> ReadExactly(int fd, char* data, std::size_t size)
+std::optional<CallFailure> ReadResponseBytes(int fd, char* data, std::size_t size,
+                                             RpcDeadline deadline)
 {
-    while (size != 0) {
-        const auto count = ::recv(fd, data, size, 0);
-        if (count > 0) {
-            data += count;
-            size -= static_cast<std::size_t>(count);
-        } else if (count == 0) {
-            return CallFailure{"Receive response: peer closed before a complete frame"};
-        } else if (errno != EINTR) {
-            return SocketError("Receive response", errno);
-        }
-    }
-    return std::nullopt;
+    return CheckIo(detail::ReadExactly(fd, data, size, deadline), "Receive response",
+                   "Receive response: peer closed before a complete frame");
 }
 
-std::optional<CallFailure> ReadResponse(int fd, google::protobuf::Message& response)
+std::optional<CallFailure> ReadResponse(int fd, google::protobuf::Message& response,
+                                        RpcDeadline deadline)
 {
     std::array<char, protocol::kFrameLengthBytes> prefix;
-    if (auto error = ReadExactly(fd, prefix.data(), prefix.size())) {
+    if (auto error = ReadResponseBytes(fd, prefix.data(), prefix.size(), deadline)) {
         return error;
     }
     const auto body_size = protocol::DecodeFrameLength({prefix.data(), prefix.size()});
@@ -126,7 +129,7 @@ std::optional<CallFailure> ReadResponse(int fd, google::protobuf::Message& respo
     }
 
     char type_byte;
-    if (auto error = ReadExactly(fd, &type_byte, sizeof type_byte)) {
+    if (auto error = ReadResponseBytes(fd, &type_byte, sizeof type_byte, deadline)) {
         return error;
     }
     const auto type = static_cast<FrameType>(static_cast<std::uint8_t>(type_byte));
@@ -135,19 +138,22 @@ std::optional<CallFailure> ReadResponse(int fd, google::protobuf::Message& respo
     }
 
     std::string payload(*body_size - sizeof type_byte, '\0');
-    if (auto error = ReadExactly(fd, payload.data(), payload.size())) {
+    if (auto error = ReadResponseBytes(fd, payload.data(), payload.size(), deadline)) {
         return error;
+    }
+    if (RpcClock::now() >= deadline) {
+        return DeadlineExceeded("Receive response");
     }
     if (type == FrameType::kError) {
         return DecodeRemoteError(payload);
     }
-    return DecodeResponse(payload, response);
+    return DecodeResponse(payload, response, deadline);
 }
 
-std::optional<CallFailure> Invoke(const std::variant<RpcEndpoint, EndpointResolver>& destination,
+std::optional<CallFailure> Invoke(const std::variant<RpcEndpoint, DeadlineEndpointResolver>& destination,
                                   const google::protobuf::MethodDescriptor* method,
                                   const google::protobuf::Message* request,
-                                  google::protobuf::Message* response)
+                                  google::protobuf::Message* response, RpcDeadline deadline)
 {
     if (!method || !request || !response ||
         request->GetDescriptor() != method->input_type() ||
@@ -158,11 +164,17 @@ std::optional<CallFailure> Invoke(const std::variant<RpcEndpoint, EndpointResolv
     ResolveResult resolved;
     const auto* endpoint = std::get_if<RpcEndpoint>(&destination);
     if (!endpoint) {
-        const auto& resolver = std::get<EndpointResolver>(destination);
+        const auto& resolver = std::get<DeadlineEndpointResolver>(destination);
         if (!resolver) {
             return CallFailure{"Resolve service: no endpoint resolver is configured"};
         }
-        resolved = resolver(method->service()->full_name());
+        if (RpcClock::now() >= deadline) {
+            return DeadlineExceeded("Resolve service");
+        }
+        resolved = resolver(method->service()->full_name(), deadline);
+        if (std::holds_alternative<ResolveTimeout>(resolved) || RpcClock::now() >= deadline) {
+            return DeadlineExceeded("Resolve service");
+        }
         if (const auto* error = std::get_if<std::string>(&resolved)) {
             return CallFailure{"Resolve service: " + *error};
         }
@@ -201,17 +213,22 @@ std::optional<CallFailure> Invoke(const std::variant<RpcEndpoint, EndpointResolv
         return CallFailure{"Encode request: invalid request frame"};
     }
 
-    const Socket socket(::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, IPPROTO_TCP));
+    if (RpcClock::now() >= deadline) {
+        return DeadlineExceeded("Encode request");
+    }
+    const Socket socket(::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, IPPROTO_TCP));
     if (socket.fd() < 0) {
         return SocketError("Create socket", errno);
     }
-    if (::connect(socket.fd(), reinterpret_cast<const sockaddr*>(&address), sizeof address) < 0) {
-        return SocketError("Connect", errno);
-    }
-    if (auto error = WriteRequest(socket.fd(), *wire)) {
+    if (auto error = CheckIo(detail::Connect(socket.fd(), address, deadline), "Connect",
+                             "Connect: peer closed the connection")) {
         return error;
     }
-    return ReadResponse(socket.fd(), *response);
+    if (auto error = CheckIo(detail::WriteAll(socket.fd(), *wire, deadline), "Send request",
+                             "Send request: socket made no progress")) {
+        return error;
+    }
+    return ReadResponse(socket.fd(), *response, deadline);
 }
 
 } // namespace
@@ -221,7 +238,18 @@ RpcChannel::RpcChannel(std::string ipv4_address, std::uint16_t port)
 {
 }
 
-RpcChannel::RpcChannel(EndpointResolver resolver) : destination_(std::move(resolver))
+RpcChannel::RpcChannel(EndpointResolver resolver)
+    : RpcChannel(DeadlineEndpointResolver{
+          [resolve = std::move(resolver)](std::string_view service, RpcDeadline) -> ResolveResult {
+              if (!resolve) {
+                  return std::string("no endpoint resolver is configured");
+              }
+              return resolve(service);
+          }})
+{
+}
+
+RpcChannel::RpcChannel(DeadlineEndpointResolver resolver) : destination_(std::move(resolver))
 {
 }
 
@@ -231,11 +259,16 @@ void RpcChannel::CallMethod(const google::protobuf::MethodDescriptor* method,
                             google::protobuf::Message* response,
                             google::protobuf::Closure* done)
 {
-    const auto error = Invoke(destination_, method, request, response);
+    const auto started = RpcClock::now();
+    auto* bridge_controller = dynamic_cast<bridgerpc::RpcController*>(controller);
+    const auto timeout = bridge_controller ? bridge_controller->Timeout()
+                                           : bridgerpc::RpcController::kDefaultTimeout;
+    const auto error = Invoke(destination_, method, request, response, started + timeout);
     if (error && controller) {
-        auto* bridge_controller = dynamic_cast<bridgerpc::RpcController*>(controller);
         if (bridge_controller && error->remote_code) {
             bridge_controller->SetRemoteFailure(*error->remote_code, error->text);
+        } else if (bridge_controller && error->timed_out) {
+            bridge_controller->SetTimeoutFailure(error->text);
         } else {
             controller->SetFailed(error->text);
         }
