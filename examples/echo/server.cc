@@ -8,6 +8,7 @@
 #include <sys/signalfd.h>
 #include <unistd.h>
 
+#include <muduo/base/Logging.h>
 #include <muduo/net/Channel.h>
 #include <muduo/net/EventLoop.h>
 #include <muduo/net/InetAddress.h>
@@ -37,11 +38,16 @@ int OpenStopSignal()
 
 int main(int argc, char* argv[])
 {
-    const bool use_zookeeper = argc > 1 && std::string_view(argv[1]) == "--zk";
-    const int port_index = use_zookeeper ? 3 : 1;
+    int first = 1;
+    const bool quiet = argc > first && std::string_view(argv[first]) == "--quiet";
+    if (quiet) {
+        ++first;
+    }
+    const bool use_zookeeper = argc > first && std::string_view(argv[first]) == "--zk";
+    const int port_index = first + (use_zookeeper ? 2 : 0);
     if (argc < port_index || argc > port_index + 1) {
-        std::cerr << "Usage: rpc_echo_server [PORT]\n"
-                  << "       rpc_echo_server --zk ENSEMBLE [PORT]\n";
+        std::cerr << "Usage: rpc_echo_server [--quiet] [PORT]\n"
+                  << "       rpc_echo_server [--quiet] --zk ENSEMBLE [PORT]\n";
         return 2;
     }
     const auto port = argc == port_index + 1
@@ -73,6 +79,9 @@ int main(int argc, char* argv[])
 #ifdef BRIDGERPC_WITH_ZOOKEEPER
     const auto services = provider.ServiceNames();
 #endif
+    if (quiet) {
+        muduo::Logger::setLogLevel(muduo::Logger::WARN);
+    }
     muduo::net::EventLoop loop;
     const muduo::net::InetAddress address(*port, true);
     bridgerpc::MuduoRpcServer server(loop, address, std::move(provider));
@@ -81,7 +90,7 @@ int main(int argc, char* argv[])
 #ifdef BRIDGERPC_WITH_ZOOKEEPER
     std::optional<bridgerpc::ZooKeeperRegistry> registry;
     if (use_zookeeper) {
-        registry.emplace(argv[2]);
+        registry.emplace(argv[first + 1]);
         if (const auto error = registry->Publish(services, {"127.0.0.1", *port})) {
             std::cerr << "Echo registration failed: " << *error << '\n';
             ::close(stop_fd);

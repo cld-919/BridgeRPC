@@ -5,7 +5,7 @@
 ## 当前进度
 
 Protobuf Stub 可以通过固定地址或 ZooKeeper 服务发现调用独立运行的 Echo 服务。服务端发布临时实例节点，并在会话过期后重新发布。调用方通过 RpcController 读取失败状态和远端错误码。Linux CI 验证 Debug 和 Release。
-同步调用默认有 3 秒总预算，可按调用调整。预算覆盖 ZooKeeper 查址、TCP 建连、发送和读取。下一阶段会补充集成测试与实测压测。
+同步调用默认有 3 秒总预算，可按调用调整。预算覆盖 ZooKeeper 查址、TCP 建连、发送和读取。集成测试覆盖多客户端并发调用。Release CI 记录固定地址 Echo 的回环测试数据，运行方法见 [集成测试与压测](docs/benchmark.md)。
 
 验证结果以 [Actions 运行记录](https://github.com/cld-919/BridgeRPC/actions) 和 [每日总结](docs/daily/) 为准。
 
@@ -91,6 +91,7 @@ Response payload: hello BridgeRPC
 │   ├── echo/                   # 独立的 Echo 客户端与服务端
 │   ├── protobuf/roundtrip.cc
 │   └── muduo/loopback.cc
+├── benchmarks/                 # 多客户端 Echo 验证和回环压测
 ├── tests/
 │   ├── CMakeLists.txt
 │   ├── protobuf_contract_test.cc
@@ -108,6 +109,7 @@ Response payload: hello BridgeRPC
 │   ├── provider.md
 │   ├── client.md
 │   ├── zookeeper.md
+│   ├── benchmark.md
 │   ├── roadmap.md
 │   └── daily/
 └── .github/workflows/build.yml
