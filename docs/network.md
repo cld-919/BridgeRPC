@@ -35,7 +35,7 @@ BridgeRPC 在请求和响应外使用同一套帧格式。
 | 6 | `RPC_ERROR_CODE_INTERNAL` | 服务未完成回调，或响应无法序列化。 |
 | 7 | `RPC_ERROR_CODE_RESPONSE_TOO_LARGE` | 序列化后的响应信封超过单帧载荷上限。 |
 
-成功响应继续使用原有格式。12 月 5 日的客户端遇到类型 3 会报告无效响应帧。更新客户端后可以通过 `RemoteErrorCode()` 获取上述错误。[同步客户端说明](client.md)
+同步客户端通过 `RpcController::RemoteErrorCode()` 读取上述错误码。 [同步客户端说明](client.md)
 
 ## 构建与运行
 

@@ -55,6 +55,10 @@ add_test(NAME frame_codec COMMAND frame_codec_test)
 add_test(NAME rpc_provider COMMAND rpc_provider_test)
 
 if(BRIDGERPC_ENABLE_MUDUO)
+    add_test(NAME rpc_echo_cli
+        COMMAND bash "${CMAKE_CURRENT_SOURCE_DIR}/run_fixed_echo.sh"
+            $<TARGET_FILE:rpc_echo_server> $<TARGET_FILE:rpc_echo_client>)
+    set_tests_properties(rpc_echo_cli PROPERTIES TIMEOUT 12)
     add_test(NAME rpc_channel COMMAND rpc_channel_test)
     add_test(NAME rpc_protocol COMMAND rpc_protocol_test)
     set_tests_properties(rpc_channel rpc_protocol PROPERTIES TIMEOUT 12)

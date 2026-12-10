@@ -13,14 +13,19 @@ cmake -S . -B build -DBRIDGERPC_ENABLE_MUDUO=ON -DBRIDGERPC_ENABLE_ZOOKEEPER=ON
 cmake --build build --parallel 2
 ```
 
-下面使用已运行的开发用 ZooKeeper。先启动服务器，再从另一终端调用。
+准备一个在 `127.0.0.1:2181` 运行的开发用 ZooKeeper。在第一个终端启动服务端。
 
 ```bash
 ./build/bin/rpc_echo_server --zk 127.0.0.1:2181 39303
+```
+
+在第二个终端发起调用，成功时打印 `Echo response: hello via ZooKeeper`。
+
+```bash
 ./build/bin/rpc_echo_client --timeout-ms 1200 --zk 127.0.0.1:2181 'hello via ZooKeeper'
 ```
 
-命令行 Echo 服务仅监听 IPv4 回环地址；适合在同一台机器或 WSL 环境中演示。固定地址的 `rpc_echo_client 127.0.0.1 39303` 用法见 [同步客户端说明](client.md)。
+命令行 Echo 服务监听 IPv4 回环地址，适合同一台机器或 WSL 环境中的演示。 [固定地址调用](client.md#构建与运行)
 
 ## 查址预算
 

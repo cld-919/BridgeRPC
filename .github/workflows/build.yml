@@ -58,6 +58,14 @@ jobs:
           dpkg-query -W protobuf-compiler libprotobuf-dev libboost-dev libzookeeper-mt-dev zookeeper
           cmake --version
           git -C build/deps/muduo-src rev-parse HEAD
+      - name: Verify the README minimal build
+        if: matrix.build_type == 'Debug'
+        run: |
+          cmake -S . -B build/basic -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build/basic --parallel 2
+          ./build/basic/bin/bridgerpc_bootstrap
+          ./build/basic/bin/protobuf_roundtrip
+          cmake -E chdir build/basic ctest --output-on-failure
       - name: Build muduo network library
         run: |
           cmake -S build/deps/muduo-src -B build/deps/muduo-build \
@@ -79,35 +87,6 @@ jobs:
         run: ./build/bin/bridgerpc_bootstrap
       - name: Run Protobuf example
         run: ./build/bin/protobuf_roundtrip
-      - name: Run fixed-address Echo examples
-        run: |
-          server_log=build/rpc_echo_server.log
-          ./build/bin/rpc_echo_server 19306 >"$server_log" 2>&1 &
-          server_pid=$!
-          cleanup() {
-            kill "$server_pid" 2>/dev/null || true
-            wait "$server_pid" 2>/dev/null || true
-          }
-          trap cleanup EXIT
-
-          ready_line='Echo server listening at 127.0.0.1:19306'
-          for attempt in {1..50}; do
-            if grep -Fxq "$ready_line" "$server_log"; then
-              break
-            fi
-            if ! kill -0 "$server_pid" 2>/dev/null; then
-              break
-            fi
-            sleep 0.1
-          done
-          if ! grep -Fxq "$ready_line" "$server_log"; then
-            cat "$server_log"
-            exit 1
-          fi
-
-          output=$(timeout 5s ./build/bin/rpc_echo_client --timeout-ms 750 127.0.0.1 19306 'hello from CI')
-          printf '%s\n' "$output"
-          test "$output" = 'Echo response: hello from CI'
       - name: Run CTest and verify ZooKeeper discovery and session recovery
         run: bash tests/run_zookeeper_ci.sh build
       - name: Measure loopback Echo throughput and latency

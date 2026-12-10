@@ -1,66 +1,45 @@
 # BridgeRPC
 
-基于 C++、muduo、Protobuf 和 ZooKeeper 的分布式 RPC 通信框架。
+以 Echo 服务为示例的 C++17 RPC 学习项目，使用 muduo、Protobuf 和 ZooKeeper，面向 Linux 与 WSL。
 
-## 当前进度
+客户端可通过固定 IPv4 地址或 ZooKeeper 服务发现执行同步调用。服务端按 Protobuf 描述符分发请求，支持 TCP 分帧、结构化错误和注册会话恢复。默认调用预算为 3000 ms，可逐次设置，覆盖内置服务发现与 TCP 收发。 [架构与设计边界](docs/architecture.md) · [十天交付总览](docs/roadmap.md)
 
-Protobuf Stub 可以通过固定地址或 ZooKeeper 服务发现调用独立运行的 Echo 服务。服务端发布临时实例节点，并在会话过期后重新发布。调用方通过 RpcController 读取失败状态和远端错误码。Linux CI 验证 Debug 和 Release。
-同步调用默认有 3 秒总预算，可按调用调整。预算覆盖 ZooKeeper 查址、TCP 建连、发送和读取。集成测试覆盖多客户端并发调用。Release CI 记录固定地址 Echo 的回环测试数据，运行方法见 [集成测试与压测](docs/benchmark.md)。
+## 最小构建
 
-验证结果以 [Actions 运行记录](https://github.com/cld-919/BridgeRPC/actions) 和 [每日总结](docs/daily/) 为准。
-
-## 构建与运行
-
-依赖：支持 C++17 的编译器、CMake 3.16 及以上版本、匹配的 Protobuf 编译器和 C++ 开发库。
-Ubuntu / Debian 环境所需的 Protobuf 软件包为 `protobuf-compiler`、`libprotobuf-dev`；
-Linux CI 会自动安装它们。用户环境按需自行准备。
-
-以下命令在 Linux 或 WSL 终端中运行：
+在 Linux 或 WSL 的仓库根目录运行。需要 C++17 编译器、CMake 3.16 或更新版本，以及匹配的 `protoc` 和 Protobuf C++ 开发库。Ubuntu 24.04 对应的软件包为 `protobuf-compiler`、`libprotobuf-dev`。
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-cmake --build build --parallel 2
-./build/bin/bridgerpc_bootstrap
-./build/bin/protobuf_roundtrip
-cmake -E chdir build ctest --output-on-failure
+cmake -S . -B build/basic -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/basic --parallel 2
+./build/basic/bin/bridgerpc_bootstrap
+./build/basic/bin/protobuf_roundtrip
+cmake -E chdir build/basic ctest --output-on-failure
 ```
 
-Protobuf 示例预期包含：
+最小程序打印 `BridgeRPC 0.1.0`。Protobuf 示例打印服务名 `bridgerpc.example.EchoService`、方法名 `Echo` 以及相同的请求和响应载荷。可让 VSCode C++ 扩展读取 `build/basic/compile_commands.json`。开启 muduo 后使用 `build/compile_commands.json`。
 
-```text
-Service: bridgerpc.example.EchoService
-Method: Echo
-Request payload: hello BridgeRPC
-Response payload: hello BridgeRPC
-```
+## 固定地址 Echo
 
-构建产物保存在 `build/`，生成的 Protobuf C++ 文件位于 `build/proto/`。
-编译命令数据库位于 `build/compile_commands.json`，可供 VSCode 的 C++ 工具读取。
-使用 `-DBUILD_TESTING=OFF` 可关闭测试目标。
+先准备 muduo，并按网络说明配置和构建 `build/`，启用 `-DBRIDGERPC_ENABLE_MUDUO=ON`。 [网络构建步骤](docs/network.md#构建与运行)
 
-### 同步 Echo 调用
-
-开启 `-DBRIDGERPC_ENABLE_MUDUO=ON` 后，分别在两个终端运行以下命令。
+在第一个终端启动服务端，监听 `127.0.0.1:19306`。
 
 ```bash
-./build/bin/rpc_echo_server 39303
+./build/bin/rpc_echo_server 19306
 ```
+
+在第二个终端调用。成功时打印 `Echo response: hello BridgeRPC`。用 Ctrl+C 结束服务端。
 
 ```bash
-./build/bin/rpc_echo_client --timeout-ms 1200 127.0.0.1 39303 'hello BridgeRPC'
+./build/bin/rpc_echo_client --timeout-ms 1200 127.0.0.1 19306 'hello BridgeRPC'
 ```
 
-客户端成功时打印 `Echo response: hello BridgeRPC`。完整构建步骤和错误状态的用法见 [同步客户端说明](docs/client.md)。
+也可运行 `cmake -E chdir build ctest --output-on-failure -R '^rpc_echo_cli$'` 自动启动服务端并核对同一条命令。执行测试前释放回环端口 19306。 [客户端接口与错误状态](docs/client.md)
 
-### ZooKeeper 服务发现
+## 服务发现与压测
 
-在 Linux 或 WSL 上启用 `-DBRIDGERPC_ENABLE_ZOOKEEPER=ON`，再用 `--zk` 为两个 Echo 程序指定同一个 ZooKeeper 地址。服务端从已注册的 Protobuf 服务中取得服务全名，客户端按该名称查询实例。构建步骤、运行命令和会话行为见 [ZooKeeper 使用说明](docs/zookeeper.md)。
-
-### muduo TCP 回环示例
-
-在 Linux 或 WSL 中准备 muduo 后，用 `-DBRIDGERPC_ENABLE_MUDUO=ON` 构建 `muduo_loopback`。
-示例监听本机 `127.0.0.1:39303`，两次 Echo 完成后自动退出。第一个参数可指定其他端口。
-构建步骤、帧格式和验证方法见 [网络与分帧说明](docs/network.md)。服务注册和调用过程见 [RpcProvider 说明](docs/provider.md)。
+- 在完整构建中同时开启 `-DBRIDGERPC_ENABLE_MUDUO=ON` 和 `-DBRIDGERPC_ENABLE_ZOOKEEPER=ON`。服务端和客户端的 `--zk` 参数使用同一个已运行的 ZooKeeper 地址。 [依赖、启动命令和会话行为](docs/zookeeper.md)
+- 在 muduo 构建中加上 `-DBRIDGERPC_BUILD_BENCHMARKS=ON` 可运行并发 Echo 验证。Release CI 记录回环吞吐量和延迟，运行环境、每组样本和测量边界见对应记录。 [压测复跑方法](docs/benchmark.md) · [12 月 9 日实测](docs/daily/2026-12-09.md)
 
 ## 目录
 
@@ -101,6 +80,7 @@ Response payload: hello BridgeRPC
 │   ├── rpc_protocol_test.cc
 │   ├── rpc_timeout_test.cc
 │   ├── zookeeper_registry_test.cc
+│   ├── run_fixed_echo.sh
 │   └── run_zookeeper_ci.sh
 ├── docs/
 │   ├── architecture.md
@@ -115,18 +95,12 @@ Response payload: hello BridgeRPC
 └── .github/workflows/build.yml
 ```
 
-## 开发计划
+## 开发记录
 
-- [架构与模块规划](docs/architecture.md)
-- [Protobuf 接口与构建说明](docs/protobuf.md)
-- [TCP 帧格式与 muduo 回环示例](docs/network.md)
-- [RpcProvider 服务注册与方法分发](docs/provider.md)
-- [RpcChannel 同步客户端与失败状态](docs/client.md)
-- [ZooKeeper 服务注册、发现与会话](docs/zookeeper.md)
-- [十阶段开发清单](docs/roadmap.md)
-- [每日上传总结](docs/daily/)
+- [十天交付总览与剩余工作](docs/roadmap.md)
+- [网络分帧与错误码](docs/network.md) · [Protobuf 接口](docs/protobuf.md) · [RpcProvider 服务分发](docs/provider.md)
+- [Linux CI 运行记录](https://github.com/cld-919/BridgeRPC/actions) · [每日总结](docs/daily/)
 
 ## 参考
 
-架构与学习参考：[EricPengShuai/MPRPC](https://github.com/EricPengShuai/MPRPC)。
-本仓库按阶段编写实现、补充测试和改进，完成范围见每日记录。
+BridgeRPC 沿用参考项目的 RPC 学习路径，按阶段编写实现并验证。对应模块与取舍见架构说明。 [EricPengShuai/MPRPC](https://github.com/EricPengShuai/MPRPC) · [BridgeRPC 架构](docs/architecture.md)

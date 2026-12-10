@@ -3,6 +3,6 @@
 int main()
 {
     std::cout << "BridgeRPC " << BRIDGERPC_VERSION << '\n'
-              << "Build scaffold is ready. RPC modules are planned next.\n";
+              << "Minimal build is ready.\n";
     return 0;
 }
