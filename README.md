@@ -2,7 +2,7 @@
 
 以 Echo 服务为示例的 C++17 RPC 学习项目，使用 muduo、Protobuf 和 ZooKeeper，面向 Linux 与 WSL。
 
-客户端可通过固定 IPv4 地址或 ZooKeeper 服务发现执行同步调用。服务端按 Protobuf 描述符分发请求，支持 TCP 分帧、结构化错误和注册会话恢复。默认调用预算为 3000 ms，可逐次设置，覆盖内置服务发现与 TCP 收发。 [架构与设计边界](docs/architecture.md) · [十天交付总览](docs/roadmap.md)
+客户端可通过固定 IPv4 地址或 ZooKeeper 服务发现执行同步调用。服务端按 Protobuf 描述符分发请求，支持 TCP 分帧、结构化错误和注册会话恢复。默认调用预算为 3000 ms，可逐次设置，覆盖内置服务发现与 TCP 收发。
 
 ## 最小构建
 
@@ -39,7 +39,7 @@ cmake -E chdir build/basic ctest --output-on-failure
 ## 服务发现与压测
 
 - 在完整构建中同时开启 `-DBRIDGERPC_ENABLE_MUDUO=ON` 和 `-DBRIDGERPC_ENABLE_ZOOKEEPER=ON`。服务端和客户端的 `--zk` 参数使用同一个已运行的 ZooKeeper 地址。 [依赖、启动命令和会话行为](docs/zookeeper.md)
-- 在 muduo 构建中加上 `-DBRIDGERPC_BUILD_BENCHMARKS=ON` 可运行并发 Echo 验证。Release CI 记录回环吞吐量和延迟，运行环境、每组样本和测量边界见对应记录。 [压测复跑方法](docs/benchmark.md) · [12 月 9 日实测](docs/daily/2026-12-09.md)
+- 在 muduo 构建中加上 `-DBRIDGERPC_BUILD_BENCHMARKS=ON` 可运行并发 Echo 验证。Release CI 记录回环吞吐量和延迟，运行环境、每组样本和测量边界见对应记录。 [压测复跑方法](docs/benchmark.md) · [实测](docs/daily/2026-12-09.md)
 
 ## 目录
 
