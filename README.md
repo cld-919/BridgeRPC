@@ -95,12 +95,4 @@ cmake -E chdir build/basic ctest --output-on-failure
 └── .github/workflows/build.yml
 ```
 
-## 开发记录
 
-- [十天交付总览与剩余工作](docs/roadmap.md)
-- [网络分帧与错误码](docs/network.md) · [Protobuf 接口](docs/protobuf.md) · [RpcProvider 服务分发](docs/provider.md)
-- [Linux CI 运行记录](https://github.com/cld-919/BridgeRPC/actions) · [每日总结](docs/daily/)
-
-## 参考
-
-BridgeRPC 沿用参考项目的 RPC 学习路径，按阶段编写实现并验证。对应模块与取舍见架构说明。 [EricPengShuai/MPRPC](https://github.com/EricPengShuai/MPRPC) · [BridgeRPC 架构](docs/architecture.md)
