@@ -1,6 +1,6 @@
 # BridgeRPC
 
-以 Echo 服务为示例的 C++17 RPC 学习项目，使用 muduo、Protobuf 和 ZooKeeper，面向 Linux 与 WSL。
+ C++17 RPC 学习项目，使用 muduo、Protobuf 和 ZooKeeper，面向 Linux 与 WSL。
 
 客户端可通过固定 IPv4 地址或 ZooKeeper 服务发现执行同步调用。服务端按 Protobuf 描述符分发请求，支持 TCP 分帧、结构化错误和注册会话恢复。默认调用预算为 3000 ms，可逐次设置，覆盖内置服务发现与 TCP 收发。
 
